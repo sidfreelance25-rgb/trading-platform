@@ -65,9 +65,26 @@ func (s *Service) register(w http.ResponseWriter, r *http.Request) error {
 	}
 	email := strings.ToLower(strings.TrimSpace(input.Email))
 	address, err := mail.ParseAddress(email)
-	if err != nil || address.Address != email || len(email) > 254 || len(input.Password) < 12 || len(input.Password) > 128 {
+	if strings.HasSuffix(email, "@guest.invalid") || err != nil || address.Address != email || len(email) > 254 || len(input.Password) < 12 || len(input.Password) > 128 {
 		return problem(400, "Enter a valid email address and a password of 12–128 characters.")
 	}
+	return s.openAccount(w, r, email, input.Password)
+}
+
+func (s *Service) demo(w http.ResponseWriter, r *http.Request) error {
+	user, err := s.identity(r)
+	if err == nil {
+		writeJSON(w, 200, user)
+		return nil
+	}
+	var failure httpError
+	if !errors.As(err, &failure) || failure.code != 401 {
+		return err
+	}
+	return s.openAccount(w, r, strings.ToLower(rand.Text())+"@guest.invalid", rand.Text())
+}
+
+func (s *Service) openAccount(w http.ResponseWriter, r *http.Request, email, password string) error {
 	if !s.acquireAuth() {
 		return problem(429, "Too many authentication requests. Try again shortly.")
 	}
@@ -76,7 +93,7 @@ func (s *Service) register(w http.ResponseWriter, r *http.Request) error {
 	if _, err := rand.Read(salt); err != nil {
 		return err
 	}
-	hash := base64.RawStdEncoding.EncodeToString(append(salt, passwordKey(input.Password, salt)...))
+	hash := base64.RawStdEncoding.EncodeToString(append(salt, passwordKey(password, salt)...))
 	ctx := r.Context()
 	tx, err := s.db.Begin(ctx)
 	if err != nil {

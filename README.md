@@ -2,7 +2,7 @@
 
 An original digital options platform. The product target lets eligible customers fund a real-money wallet, place fixed-expiry contracts against licensed reference prices, and withdraw available funds.
 
-The current checkout includes an original synthetic OTC price engine, virtual balances, timed predictions, settlement, and market administration. EUR/USD OTC, GBP/USD OTC, and USD/JPY OTC charts use generated prices. Real-money funding, identity verification, licensed quotes, and live contracts are separate product work.
+The current checkout includes an original synthetic OTC price engine, virtual balances, timed predictions, settlement, and market administration. The landing page opens a guest trading workspace with 10,000 virtual units. Nine OTC currency pairs use generated prices. Real-money funding, identity verification, licensed quotes, and live contracts are separate product work.
 
 - [Backend API inventory and real-money contracts](BACKEND.md)
 - [Frontend page inventory and implementation plan](FRONTEND.md)

@@ -36,6 +36,7 @@ func (s *Service) Routes(r interface{ Handle(string, http.Handler) }) {
 	s.route(mux, "GET /api/v1/instruments/{id}/candles", s.marketHistory)
 	s.route(mux, "GET /ws/market/{id}", s.marketSocket)
 	s.route(mux, "GET /ws/account", s.accountSocket)
+	s.route(mux, "POST /api/v1/auth/demo", s.demo)
 	s.route(mux, "POST /api/v1/auth/register", s.register)
 	s.route(mux, "POST /api/v1/auth/login", s.login)
 	s.route(mux, "POST /api/v1/auth/logout", s.logout)

@@ -1,20 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Activity, ArrowDownRight, ArrowUpRight, ChevronDown, CircleHelp, Clock3, Layers3, Wallet } from 'lucide-react'
-import { AdminPanel, AuthDialog } from './AccountPanel'
+import { AdminPanel } from './AccountPanel'
 import { AccountSessions, AdminOperations } from './Operations'
 import { MarketChart } from './MarketChart'
 import { api, APIError, errorText, price, socket, units, type Account, type Instrument, type LedgerEntry, type Prediction } from './api'
+import { Landing, Brand, AuthPage, Profile, DemoButton } from './Pages'
 import './styles.css'
+import './workspace.css'
 
 const durations = [15, 30, 60]
 
 function App() {
   const [markets, setMarkets] = useState<Instrument[]>([])
-  const [marketId, setMarketId] = useState<string>()
+  const [marketId, setMarketId] = useState(new URLSearchParams(location.search).get('pair') || 'EURUSD-OTC')
   const [marketError, setMarketError] = useState('')
   const [account, setAccount] = useState<Account>()
-  const [authMode, setAuthMode] = useState<'login' | 'register' | null>(null)
   const [predictions, setPredictions] = useState<Prediction[]>([])
   const [ledger, setLedger] = useState<LedgerEntry[]>([])
   const [tab, setTab] = useState<'positions' | 'wallet' | 'admin' | 'security'>('positions')
@@ -116,7 +117,7 @@ function App() {
   async function place(direction: Prediction['direction']) {
     if (busy || !market?.enabled || !live || !validStake) return
     if (!account) {
-      setAuthMode('register')
+      location.assign('/register')
       return
     }
     const input = { instrument: market.id, direction, duration, stake: minor }
@@ -175,22 +176,22 @@ function App() {
   return (
     <>
       <header className="topbar">
-        <a className="brand" href="/"><span className="brand-mark"><Activity size={21} /></span> SimMarket</a>
-        <span className="topbar-label">Digital options simulator</span>
+        <Brand/><span className="topbar-label">Trading workspace</span>
         <div className="account-tools">
           {account ? <>
             <div className="balance"><Wallet size={17} /><span><small>Demo balance</small><strong>{units(account.balance)}</strong></span></div>
+            <a className="secondary-button" href="/profile">My profile</a>
             <button className="secondary-button" disabled={busy} onClick={() => void signOut()}>Sign out</button>
           </> : <>
-            <button className="secondary-button" onClick={() => setAuthMode('login')}>Sign in</button>
-            <button className="primary-button" onClick={() => setAuthMode('register')}>Create demo account</button>
+            <button className="secondary-button" onClick={() => location.assign('/login')}>Sign in</button>
+            <button className="primary-button" onClick={() => location.assign('/register')}>Create account</button><DemoButton/>
           </>}
         </div>
       </header>
 
-      <main>
+      <main className="desk">
         <div className="workspace-heading">
-          <div><h1>Trading terminal</h1><p>Predict price direction with virtual funds.</p></div>
+          <div><div className="eyebrow"><i/> Synthetic OTC</div><h1>Trading terminal</h1></div>
           <label className="market-select"><Layers3 size={17} /><span className="sr-only">Market</span>
             <select aria-label="Market" value={market?.id ?? ''} onChange={event => { setLive(false); setMarketId(event.target.value) }}>
               {markets.map(item => <option key={item.id} value={item.id}>
@@ -200,13 +201,17 @@ function App() {
             </select><ChevronDown size={15} />
           </label>
         </div>
+        <nav className="pair-strip" aria-label="Quick pair selection">{markets.map(item =>
+          <button key={item.id} aria-pressed={item.id===market?.id} onClick={()=>{if(item.id!==market?.id){setLive(false);setMarketId(item.id)}}}>
+            {item.name}<small>{item.enabled ? item.payoutBps/100+'%' : 'Paused'}</small></button>)}</nav>
         <div className="terminal">
           {market ? <MarketChart key={market.id} instrument={market} predictions={account ? predictions : []} onStatus={setLive} onClock={onClock} /> :
             <section className="panel market-empty"><p role="status">{marketError || 'Loading markets…'}</p>
               {marketError && <button className="secondary-button" onClick={() => void loadMarkets()}>Retry</button>}
             </section>}
           <section className="panel trade-panel" aria-labelledby="trade-title">
-            <div className="trade-heading"><h2 id="trade-title">New prediction</h2><span className="tag">Demo</span></div>
+            <div className="trade-heading"><h2 id="trade-title">Order ticket</h2><span className="tag">Demo</span></div>
+            <div className="ticket-pair">{market?.name || "—"}</div>
             <label htmlFor="stake">Stake <span>Virtual units</span></label>
             <div className="stake-field">
               <input id="stake" type="text" inputMode="decimal" value={stake} maxLength={8} onChange={event => setStake(event.target.value)} />
@@ -259,12 +264,6 @@ function App() {
         </section>
         <footer>Synthetic OTC prices and virtual funds.</footer>
       </main>
-      <AuthDialog mode={authMode} onMode={setAuthMode} onDone={user => {
-        setPredictions([])
-        setLedger([])
-        setAccountError('')
-        setAccount(user)
-      }} />
     </>
   )
 }
@@ -306,4 +305,14 @@ function WalletHistory({ ledger }: { ledger: LedgerEntry[] }) {
   </table></div>
 }
 
-createRoot(document.getElementById('root')!).render(<App />)
+const path = location.pathname
+const pages: Record<string, [string, React.ReactNode]> = {
+  '/': ['Currency trading', <Landing/>],
+  '/trade': ['Trading terminal', <App/>],
+  '/login': ['Sign in', <AuthPage register={false}/>],
+  '/register': ['Create account', <AuthPage register/>],
+  '/profile': ['My profile', <Profile/>],
+}
+const [title,page] = pages[path] ?? ['Page unavailable', <a href="/">Return home</a>]
+document.title = title + ' · SimMarket'
+createRoot(document.getElementById('root')!).render(page)

@@ -1,12 +1,24 @@
 # Frontend pages and workflows
 
-Build an original React terminal for customers trading fixed-expiry digital options. Use the existing frontend as a development starting point. Keep customer access, funding, quote status, and contract outcomes explicit throughout the flow.
+## Design plan and research
 
-## Current UI inventory
+1. Use the supplied terminal references to prioritize the active pair, chart, order ticket and current balance. Keep pair switching within reach of the chart. Stack the ticket below it on narrow screens.
+2. Give visitors a choice between a browser-session demo and a registered account. Make each entry point a directly addressable page. Use persistent field labels and password autocomplete on the forms. [W3C WAI form labels](https://www.w3.org/WAI/tutorials/forms/labels/)
+3. Use the same server catalog for market discovery, quick pair switching and order entry. Source the landing chart from the candle history endpoint and label its interval. Source terminal prices from the streaming API.
+4. Exercise guest entry, account creation, session persistence, order settlement and wallet history in Chromium. Check direct navigation and narrow viewports.
 
-The checkout serves one page at `/`. Its terminal shows three synthetic OTC markets in candle and line views, with the feed identified on the chart. Login and registration open in a dialog, and wallet activity, predictions, and administrator policy controls are panels within the terminal. The wallet uses virtual funds. The Security tab lists signed-in sessions and allows other sessions to be revoked. The Administration tab adds operations counts, customer access controls, wallet reconciliation, and a customer audit alongside market policies. Standalone account and funding pages are listed in the target map below.
+## Delivered pages
 
-## Target page map
+| Route | Experience |
+| --- | --- |
+| `/` | Market preview, pair directory, account creation and **Try demo now** |
+| `/login`, `/register` | Dedicated forms with password visibility, validation and server errors |
+| `/trade` | Streaming terminal, nine synthetic OTC pairs, order ticket, predictions and wallet activity. Staff can access the existing administration panel. |
+| `/profile` | Account identity, virtual wallet balance, active sessions and sign-out |
+
+Demo entry creates a server-backed guest wallet with 10,000 virtual units. Returning with a valid session resumes that wallet. Guest access lasts for the session. Registration creates a separate account.
+
+## Longer-term product roadmap
 
 | Page | Access | Function |
 | --- | --- | --- |

@@ -49,8 +49,8 @@ func run() error {
 		var ready bool
 		err := pool.QueryRow(ctx, `SELECT to_regclass('simulator.customer_audit') IS NOT NULL AND (
 			SELECT count(*) FROM simulator.instrument_policies
-			WHERE instrument IN ('EURUSD-OTC', 'GBPUSD-OTC', 'USDJPY-OTC')
-		) = 3`).Scan(&ready)
+			WHERE instrument IN ('EURUSD-OTC', 'GBPUSD-OTC', 'USDJPY-OTC', 'AUDUSD-OTC', 'USDCAD-OTC', 'USDCHF-OTC', 'NZDUSD-OTC', 'EURJPY-OTC', 'EURGBP-OTC')
+		) = 9`).Scan(&ready)
 		if err == nil && !ready {
 			return errors.New("database migrations required")
 		}
@@ -63,6 +63,10 @@ func run() error {
 		}
 		site := http.FileServer(http.Dir(dir))
 		router.Get("/*", func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/trade", "/login", "/register", "/profile":
+				r.URL.Path = "/"
+			}
 			if r.URL.Path != "/" && !strings.HasPrefix(r.URL.Path, "/assets/") {
 				http.NotFound(w, r)
 				return

@@ -9,7 +9,8 @@ The paths below describe the checkout. The product API contract in the next sect
 | Route | Access | Current behavior |
 | --- | --- | --- |
 | `GET /healthz`, `GET /readyz`, `GET /api/v1/status` | Public | Process and database readiness |
-| `GET /api/v1/instruments` | Public | `EURUSD-OTC`, `GBPUSD-OTC`, and `USDJPY-OTC` with payout settings, `source: synthetic_otc`, and `modelVersion: otc-v1` |
+| `POST /api/v1/auth/demo` | Public | Resume the current session or open a new guest wallet with 10,000 virtual units |
+| `GET /api/v1/instruments` | Public | Nine OTC pairs (EUR/USD, GBP/USD, USD/JPY, AUD/USD, USD/CAD, USD/CHF, NZD/USD, EUR/JPY and EUR/GBP) with payout settings, `source: synthetic_otc`, and `modelVersion: otc-v1` |
 | `GET /api/v1/instruments/{id}/candles`, `GET /ws/market/{id}` | Public | Synthetic OTC candle history and live updates |
 | `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/logout` | Session-aware | Password-based registration and cookie sessions. Registration credits virtual funds |
 | `GET /api/v1/me`, `GET /ws/account` | Customer | Current profile and account snapshots |

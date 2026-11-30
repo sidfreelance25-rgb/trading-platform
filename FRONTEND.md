@@ -13,7 +13,7 @@
 | --- | --- |
 | `/` | Market preview, pair directory, account creation and **Try demo now** |
 | `/login`, `/register` | Dedicated forms with password visibility, validation and server errors |
-| `/trade` | Streaming terminal, nine synthetic OTC pairs, order ticket, predictions and wallet activity. Staff can access the existing administration panel. |
+| `/trade` | Streaming terminal, 41 synthetic OTC currency pairs, order ticket, predictions and wallet activity. Staff can access the existing administration panel. |
 | `/profile` | Account identity, virtual wallet balance, active sessions and sign-out |
 
 Demo entry creates a server-backed guest wallet with 10,000 virtual units. Returning with a valid session resumes that wallet. Guest access lasts for the session. Registration creates a separate account.

@@ -58,22 +58,22 @@ export function Landing() {
     {error && <p role="alert">{error}</p>}<div className="markets-grid">{markets.map(m=><a className="market-card" key={m.id} href={'/trade?pair='+m.id}><span className="coin">{m.name.slice(0,1)}</span><span><strong>{m.name}</strong><small>{m.enabled?'Available':'Paused'}</small></span><ArrowUpRight size={16}/></a>)}</div></section></main></>
 }
 
-export function AuthPage({register}:{register:boolean}) {
+export function AuthPage({register, admin = false}:{register:boolean; admin?:boolean}) {
   const [visible,setVisible]=useState(false), [busy,setBusy]=useState(false), [error,setError]=useState('')
   async function submit(e:FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const fields=new FormData(e.currentTarget)
     setBusy(true); setError('')
     try {
-      await api('/auth/'+(register?'register':'login'),{method:'POST',body:JSON.stringify({email:fields.get('email'),password:fields.get('password')})})
+      await api(admin ? '/admin/login' : '/auth/'+(register?'register':'login'),{method:'POST',body:JSON.stringify({email:fields.get('email'),password:fields.get('password')})})
       const next = new URLSearchParams(location.search).get('next')
       const target = next === 'admin' ? '/admin' : next === 'deposit' ? '/wallet/deposit' : next === 'withdraw' ? '/wallet/withdraw' : '/trade'
-      location.assign(register ? '/trade' : target)
+      location.assign(admin ? '/admin' : register ? '/trade' : target)
     } catch(failure){setError(errorText(failure));setBusy(false)}
   }
-  return <><Header/><main className="auth-layout"><aside className="auth-aside"><div className="eyebrow"><i/> Practice workspace</div><h2>Your markets.<br/><em>Your terminal.</em></h2><p>Keep your predictions, wallet history, and active sessions together in one account.</p><MarketPreview/></aside>
-    <section className="form-card"><nav className="switcher"><a aria-current={!register?'page':undefined} href="/login">Sign in</a><a aria-current={register?'page':undefined} href="/register">Sign up</a></nav>
-    <h1>{register?'Create an account':'Welcome back'}</h1><p>{register?'Start a fresh wallet with 10,000 virtual units.':'Sign in to return to your trading workspace.'}</p>
+  return <>{admin ? <header className="site-head"><Brand/><a className="secondary-button" href="/login">Customer sign-in</a></header> : <Header/>}<main className="auth-layout"><aside className="auth-aside"><div className="eyebrow"><i/> Practice workspace</div><h2>Your markets.<br/><em>Your terminal.</em></h2><p>Keep your predictions, wallet history, and active sessions together in one account.</p><MarketPreview/></aside>
+    <section className="form-card">{!admin && <nav className="switcher"><a aria-current={!register?'page':undefined} href="/login">Sign in</a><a aria-current={register?'page':undefined} href="/register">Sign up</a></nav>}
+    <h1>{admin ? 'Administrator sign-in' : register ? 'Create an account' : 'Welcome back'}</h1><p>{admin ? 'Enter your administrator email and password.' : register ? 'Start a fresh wallet with 10,000 virtual units.' : 'Sign in to return to your trading workspace.'}</p>
     <form onSubmit={submit}><label>Email address<input type="email" required name="email" autoComplete="email" maxLength={254} placeholder="you@example.com"/></label>
     <label htmlFor="password">Password</label><div className="password"><input id="password" name="password" type={visible?'text':'password'} autoComplete={register?'new-password':'current-password'} minLength={register?12:undefined} maxLength={128} required aria-describedby={register?'password-help':undefined}/>
     <button type="button" aria-label={visible?'Hide password':'Show password'} onClick={()=>setVisible(!visible)}>{visible?<EyeOff size={18}/>:<Eye size={18}/>}</button></div>

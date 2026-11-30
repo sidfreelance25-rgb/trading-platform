@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { AreaSeries, BarSeries, CandlestickSeries, LineSeries, createSeriesMarkers, type SeriesMarker, ColorType, createChart, CrosshairMode, LineStyle, type ISeriesApi, type UTCTimestamp } from 'lightweight-charts'
 import { ChevronDown, Maximize, RefreshCw } from 'lucide-react'
-import { api, units, price, pricePrecision, socket, type Candle, type MarketTick, type Instrument, type Prediction } from './api'
+import { api, units, price, pricePrecision, socket, type Candle, type MarketTick, type Instrument, type InstrumentCategory, type Prediction } from './api'
+
+const marketCategories = {
+  currencies: 'Currencies',
+  crypto: 'Crypto',
+  commodities: 'Commodities',
+} satisfies Record<InstrumentCategory, string>
 
 type ChartStyle = 'candle' | 'line' | 'area' | 'bar'
 
@@ -274,7 +280,14 @@ export function MarketChart({ instrument, markets, predictions, onMarketChange, 
           <div className="chart-symbol">
             <label className="market-select">
               <select aria-label="Market" value={instrument.id} onChange={event => onMarketChange(event.target.value)}>
-                {markets.map(market => <option key={market.id} value={market.id}>{market.name}</option>)}
+                {Object.entries(marketCategories).map(([category, label]) => {
+                  const instruments = markets.filter(market => (market.category ?? 'currencies') === category)
+                  return <optgroup key={category} label={label}>
+                    {instruments.length ? instruments.map(market =>
+                      <option key={market.id} value={market.id}>{market.name}</option>
+                    ) : <option disabled value={'unavailable-' + category}>No OTC markets available</option>}
+                  </optgroup>
+                })}
               </select>
               <ChevronDown size={14} aria-hidden="true" />
             </label>

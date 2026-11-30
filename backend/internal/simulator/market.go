@@ -14,6 +14,7 @@ import (
 type instrument struct {
 	ID           string
 	Name         string
+	Category     string
 	Base         int64
 	Swing        int64
 	PriceStep    int64
@@ -30,9 +31,52 @@ var instruments = []instrument{
 	{ID: "NZDUSD-OTC", Name: "NZD / USD", Base: 60800, Swing: 800, PriceStep: 1, ModelVersion: otcModelVersion},
 	{ID: "EURJPY-OTC", Name: "EUR / JPY", Base: 16521000, Swing: 65000, PriceStep: 100, ModelVersion: otcModelVersion},
 	{ID: "EURGBP-OTC", Name: "EUR / GBP", Base: 85900, Swing: 800, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "AUDCAD-OTC", Name: "AUD / CAD", Base: 89_730, Swing: 897, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "AUDCHF-OTC", Name: "AUD / CHF", Base: 58_270, Swing: 583, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "AUDJPY-OTC", Name: "AUD / JPY", Base: 9_970_000, Swing: 99_700, PriceStep: 100, ModelVersion: otcModelVersion},
+	{ID: "AUDNZD-OTC", Name: "AUD / NZD", Base: 107_570, Swing: 1_076, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "CADCHF-OTC", Name: "CAD / CHF", Base: 64_940, Swing: 649, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "CADJPY-OTC", Name: "CAD / JPY", Base: 11_112_000, Swing: 111_120, PriceStep: 100, ModelVersion: otcModelVersion},
+	{ID: "CHFJPY-OTC", Name: "CHF / JPY", Base: 17_110_000, Swing: 171_100, PriceStep: 100, ModelVersion: otcModelVersion},
+	{ID: "EURAUD-OTC", Name: "EUR / AUD", Base: 166_130, Swing: 1_661, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "EURCAD-OTC", Name: "EUR / CAD", Base: 149_060, Swing: 1_491, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "EURCHF-OTC", Name: "EUR / CHF", Base: 96_810, Swing: 968, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "EURNZD-OTC", Name: "EUR / NZD", Base: 178_700, Swing: 1_787, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "GBPAUD-OTC", Name: "GBP / AUD", Base: 193_350, Swing: 1_934, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "GBPCAD-OTC", Name: "GBP / CAD", Base: 173_490, Swing: 1_735, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "GBPCHF-OTC", Name: "GBP / CHF", Base: 112_670, Swing: 1_127, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "GBPJPY-OTC", Name: "GBP / JPY", Base: 19_277_000, Swing: 192_770, PriceStep: 100, ModelVersion: otcModelVersion},
+	{ID: "GBPNZD-OTC", Name: "GBP / NZD", Base: 207_980, Swing: 2_080, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "NZDCAD-OTC", Name: "NZD / CAD", Base: 83_420, Swing: 834, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "NZDCHF-OTC", Name: "NZD / CHF", Base: 54_170, Swing: 542, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "NZDJPY-OTC", Name: "NZD / JPY", Base: 9_269_000, Swing: 92_690, PriceStep: 100, ModelVersion: otcModelVersion},
+	{ID: "USDARS-OTC", Name: "USD / ARS", Base: 118_000_000, Swing: 1_180_000, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "USDBDT-OTC", Name: "USD / BDT", Base: 12_150_000, Swing: 121_500, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "USDBRL-OTC", Name: "USD / BRL", Base: 568_000, Swing: 5_680, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "USDCOP-OTC", Name: "USD / COP", Base: 421_000_000, Swing: 4_210_000, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "USDDZD-OTC", Name: "USD / DZD", Base: 13_430_000, Swing: 134_300, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "USDEGP-OTC", Name: "USD / EGP", Base: 5_060_000, Swing: 50_600, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "USDIDR-OTC", Name: "USD / IDR", Base: 1_625_000_000, Swing: 16_250_000, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "USDINR-OTC", Name: "USD / INR", Base: 8_430_000, Swing: 84_300, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "USDMXN-OTC", Name: "USD / MXN", Base: 1_970_000, Swing: 19_700, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "USDNGN-OTC", Name: "USD / NGN", Base: 153_500_000, Swing: 1_535_000, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "USDPHP-OTC", Name: "USD / PHP", Base: 5_780_000, Swing: 57_800, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "USDPKR-OTC", Name: "USD / PKR", Base: 27_940_000, Swing: 279_400, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "USDZAR-OTC", Name: "USD / ZAR", Base: 1_840_000, Swing: 18_400, PriceStep: 1, ModelVersion: otcModelVersion},
 	{ID: "EURUSD", Name: "EUR / USD", Base: 108650, Swing: 1100},
 	{ID: "GBPUSD", Name: "GBP / USD", Base: 126450, Swing: 1400},
 	{ID: "USDJPY", Name: "USD / JPY", Base: 15245000, Swing: 55000},
+}
+
+// OTCInstrumentIDs lists the symbols that require a trading policy at startup.
+func OTCInstrumentIDs() []string {
+	var ids []string
+	for _, item := range instruments {
+		if item.isOTC() {
+			ids = append(ids, item.ID)
+		}
+	}
+	return ids
 }
 
 func findInstrument(id string) (instrument, bool) {

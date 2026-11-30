@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AdminPanel } from './AccountPanel'
 import { AdminOperations, type Customer } from './Operations'
-import { Brand } from './Pages'
+import { AuthPage, Brand } from './Pages'
 import { api, APIError, errorText, price, units, type Account, type Instrument } from './api'
 
 const sections = {
@@ -51,14 +51,17 @@ export function AdminPage() {
     return () => controller.abort()
   }, [access, section])
 
+  if (access === 'signed-out') return <AuthPage register={false} admin />
   return <>
     <header className="site-head"><Brand/><a className="secondary-button" href="/trade">Trading terminal</a></header>
     <main className="staff-console">
       <h1>Administration</h1>
       {access === 'loading' && <p role="status">Checking access…</p>}
-      {access === 'signed-out' && <a className="primary-button" href="/login?next=admin">Sign in</a>}
-      {access === 'denied' && <p role="alert">Administrator access required.</p>}
-      {error && access !== 'signed-out' && <p role="alert">{error}</p>}
+      {access === 'denied' && <>
+        <p role="alert">Administrator access required.</p>
+        <div><a className="primary-button" href="/admin/login">Sign in as administrator</a></div>
+      </>}
+      {error && <p role="alert">{error}</p>}
       {access === 'allowed' && <>
         <nav aria-label="Admin sections" className="history-tabs">
           {(Object.keys(sections) as Section[]).map(key => (

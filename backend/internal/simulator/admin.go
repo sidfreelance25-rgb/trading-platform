@@ -10,6 +10,7 @@ import (
 type policy struct {
 	Instrument   string `json:"id"`
 	Name         string `json:"name"`
+	Category     string `json:"category"`
 	Enabled      bool   `json:"enabled"`
 	PayoutBPS    int    `json:"payoutBps"`
 	Source       string `json:"source"`
@@ -17,8 +18,12 @@ type policy struct {
 }
 
 func (i instrument) policy(enabled bool, payoutBPS int) policy {
+	category := i.Category
+	if category == "" {
+		category = "currencies"
+	}
 	return policy{
-		Instrument: i.ID, Name: i.Name, Enabled: enabled, PayoutBPS: payoutBPS,
+		Instrument: i.ID, Name: i.Name, Category: category, Enabled: enabled, PayoutBPS: payoutBPS,
 		Source: otcSource, ModelVersion: i.ModelVersion,
 	}
 }

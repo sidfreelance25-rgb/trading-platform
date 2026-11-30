@@ -57,6 +57,10 @@ try {
   await page.getByText('Live', { exact: true }).waitFor()
   assert.ok(await page.locator('.chart-canvas canvas').count())
   const marketSelect = page.getByRole('region', { name: 'Market price chart' }).getByLabel('Market', { exact: true })
+  assert.deepEqual(await marketSelect.locator('optgroup').evaluateAll(groups => groups.map(group => group.label)),
+    ['Currencies', 'Crypto', 'Commodities'])
+  assert.equal(await marketSelect.locator('optgroup[label="Crypto"] option:disabled').count(), 1)
+  assert.equal(await marketSelect.locator('optgroup[label="Commodities"] option:disabled').count(), 1)
   await marketSelect.focus()
   await marketSelect.selectOption('GBPUSD-OTC')
   assert.ok(await marketSelect.evaluate(select => document.activeElement === select))

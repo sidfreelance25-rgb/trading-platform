@@ -1,4 +1,7 @@
+export type InstrumentCategory = 'currencies' | 'crypto' | 'commodities'
+
 export type Instrument = {
+  category?: InstrumentCategory
   id: string; name: string; enabled: boolean; payoutBps: number; source: string; modelVersion: string;
 }
 export type Account = { email: string; role: string; balance: number; version: number }

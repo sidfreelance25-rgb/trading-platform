@@ -7,6 +7,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -15,15 +16,16 @@ import (
 )
 
 type Service struct {
-	db         *pgxpool.Pool
-	now        func() time.Time
-	secure     bool
-	wsSlots    chan struct{}
-	metrics    metrics
-	authSlots  chan struct{}
-	authMu     sync.Mutex
-	authWindow time.Time
-	authCount  int
+	db             *pgxpool.Pool
+	now            func() time.Time
+	secure         bool
+	wsSlots        chan struct{}
+	metrics        metrics
+	authSlots      chan struct{}
+	authMu         sync.Mutex
+	authWindow     time.Time
+	authCount      int
+	trustedProxies []netip.Prefix
 }
 
 func New(db *pgxpool.Pool, secure bool) *Service {
@@ -39,6 +41,7 @@ func (s *Service) Routes(r interface{ Handle(string, http.Handler) }) {
 	s.route(mux, "POST /api/v1/auth/demo", s.demo)
 	s.route(mux, "POST /api/v1/auth/register", s.register)
 	s.route(mux, "POST /api/v1/auth/login", s.login)
+	s.route(mux, "POST /api/v1/admin/login", s.adminLogin)
 	s.route(mux, "POST /api/v1/auth/logout", s.logout)
 	s.route(mux, "GET /api/v1/me", s.me)
 	s.route(mux, "DELETE /api/v1/me", s.closeOwnAccount)
@@ -125,6 +128,9 @@ func (s *Service) SessionsCleanup(ctx context.Context) {
 	for {
 		if _, err := s.db.Exec(ctx, "DELETE FROM simulator.sessions WHERE expires_at <= now()"); err != nil && ctx.Err() == nil {
 			log.Printf("session cleanup: %T", err)
+		}
+		if _, err := s.db.Exec(ctx, "DELETE FROM simulator.admin_login_limits WHERE expires_at <= now()"); err != nil && ctx.Err() == nil {
+			log.Printf("admin sign-in limit cleanup: %T", err)
 		}
 		select {
 		case <-ctx.Done():

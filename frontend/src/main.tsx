@@ -352,6 +352,7 @@ const pages: Record<string, [string, React.ReactNode]> = {
   '/register': ['Create account', <AuthPage register/>],
   '/profile': ['My profile', <Profile/>],
   '/admin': ['Administration', <AdminPage/>],
+  '/admin/login': ['Administrator sign-in', <AuthPage register={false} admin/>],
   '/wallet/deposit': ['Deposit', <FundingPage mode="deposit"/>],
   '/wallet/withdraw': ['Withdrawal', <FundingPage mode="withdraw"/>],
 }

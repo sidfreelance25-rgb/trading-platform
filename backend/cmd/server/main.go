@@ -45,13 +45,18 @@ func run() error {
 		addr = "127.0.0.1:8080"
 	}
 	sim := simulator.New(pool, os.Getenv("SECURE_COOKIES") == "1")
+	if err := sim.ConfigureTrustedProxies(os.Getenv("TRUSTED_PROXY_CIDRS")); err != nil {
+		return err
+	}
+	otcIDs := simulator.OTCInstrumentIDs()
 	router := routes(func(ctx context.Context) error {
 		var ready bool
 		err := pool.QueryRow(ctx, `SELECT to_regclass('simulator.admin_actions') IS NOT NULL
-			AND to_regclass('simulator.accounts_current_email_key') IS NOT NULL AND (
+			AND to_regclass('simulator.accounts_current_email_key') IS NOT NULL
+			AND to_regclass('simulator.admin_login_limits') IS NOT NULL AND (
 			SELECT count(*) FROM simulator.instrument_policies
-			WHERE instrument IN ('EURUSD-OTC', 'GBPUSD-OTC', 'USDJPY-OTC', 'AUDUSD-OTC', 'USDCAD-OTC', 'USDCHF-OTC', 'NZDUSD-OTC', 'EURJPY-OTC', 'EURGBP-OTC')
-		) = 9`).Scan(&ready)
+			WHERE instrument = ANY($1::text[])
+		) = cardinality($1::text[])`, otcIDs).Scan(&ready)
 		if err == nil && !ready {
 			return errors.New("database migrations required")
 		}
@@ -65,7 +70,7 @@ func run() error {
 		site := http.FileServer(http.Dir(dir))
 		router.Get("/*", func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
-			case "/trade", "/login", "/register", "/profile", "/admin", "/wallet/deposit", "/wallet/withdraw":
+			case "/trade", "/login", "/register", "/profile", "/admin", "/admin/login", "/wallet/deposit", "/wallet/withdraw":
 				r.URL.Path = "/"
 			}
 			if r.URL.Path != "/" && !strings.HasPrefix(r.URL.Path, "/assets/") {

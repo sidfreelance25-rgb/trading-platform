@@ -18,6 +18,7 @@ The paths below describe the checkout. The product API contract in the next sect
 | `GET /api/v1/auth/sessions`, `DELETE /api/v1/auth/sessions/{id}` | Customer | List active sessions and revoke an owned session. Public session IDs are separate from cookie token hashes |
 | `GET /api/v1/wallet`, `GET /api/v1/wallet/transactions`, `POST /api/v1/wallet/reset` | Customer | Virtual ledger and reset |
 | `GET /api/v1/predictions`, `GET /api/v1/predictions/{id}`, `POST /api/v1/predictions` | Customer | List and submit predictions using virtual funds |
+| `POST /api/v1/admin/login` | Public | Verify administrator credentials. Five failures from one IP in 15 minutes block admin sign-in for 15 minutes. Regular sign-in applies the same limit to administrator accounts. |
 | `GET /api/v1/admin/audit`, `PUT /api/v1/admin/instruments/{id}` | Admin | Read policy audit and change future market settings |
 | `GET /api/v1/admin/overview`, `GET /api/v1/admin/customers`, `POST /api/v1/admin/customers/{id}/restrictions`, `GET /api/v1/admin/customer-audit` | Admin | Operations summary, paginated wallet reconciliation, audited suspension and restoration |
 | `POST /api/v1/admin/customers`, `DELETE /api/v1/admin/customers/{id}` | Admin | Create a customer without changing the administrator's session, or revoke customer access and retain financial records |
@@ -72,3 +73,5 @@ Deposits and withdrawals are deferred until a gateway is selected. The proposed 
 4. Add payout destinations, withdrawal reserves, review, callbacks, and failure recovery. Test withdrawal versus contract acceptance on the same balance.
 5. Ingest licensed quotes. Build live contract acceptance, settlement, and customer events. Test feed outages and restart recovery with persisted quote evidence.
 6. Enable production coordinates after the operator confirms provider and market-data agreements, launch-market eligibility, and operational checks for money movement and customer protection.
+
+Admin sign-in uses the socket peer IP by default. Behind a reverse proxy, set `TRUSTED_PROXY_CIDRS` to a comma-separated list of addresses or networks for trusted proxy hops that correctly set or append `X-Forwarded-For`. Forwarded addresses from untrusted peers are ignored.

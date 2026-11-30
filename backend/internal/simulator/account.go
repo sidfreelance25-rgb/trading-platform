@@ -144,12 +144,17 @@ func insertAccount(ctx context.Context, tx pgx.Tx, email, password string) (acco
 }
 
 func (s *Service) login(w http.ResponseWriter, r *http.Request) error {
+	return s.loginAccount(w, r, false)
+}
+
+func (s *Service) adminLogin(w http.ResponseWriter, r *http.Request) error {
+	return s.loginAccount(w, r, true)
+}
+
+func (s *Service) loginAccount(w http.ResponseWriter, r *http.Request, adminOnly bool) error {
 	var input credentials
 	if err := readJSON(w, r, &input); err != nil {
 		return err
-	}
-	if len(input.Password) > 128 || len(input.Email) > 254 {
-		return problem(401, "Email or password is incorrect.")
 	}
 	if !s.acquireAuth() {
 		return problem(429, "Too many authentication requests. Try again shortly.")
@@ -158,11 +163,21 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	var user account
 	var hash string
+	email := strings.ToLower(strings.TrimSpace(input.Email))
+	if len(email) > 254 {
+		email = ""
+	}
 	err := s.db.QueryRow(ctx, `SELECT id,email,role,balance,version,password_hash
-		FROM simulator.accounts WHERE email=$1 AND deleted_at IS NULL`, strings.ToLower(strings.TrimSpace(input.Email))).
+		FROM simulator.accounts WHERE email=$1 AND deleted_at IS NULL`, email).
 		Scan(&user.ID, &user.Email, &user.Role, &user.Balance, &user.Version, &hash)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
+	}
+	if adminOnly || user.Role == "admin" {
+		return s.verifyAdminLogin(w, r, user, hash, input.Password)
+	}
+	if len(input.Password) > 128 {
+		return problem(401, "Email or password is incorrect.")
 	}
 	matches := matchesPassword(input.Password, hash)
 	if err != nil || !matches {

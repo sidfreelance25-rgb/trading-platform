@@ -8,10 +8,19 @@ import (
 )
 
 type policy struct {
-	Instrument string `json:"id"`
-	Name       string `json:"name"`
-	Enabled    bool   `json:"enabled"`
-	PayoutBPS  int    `json:"payoutBps"`
+	Instrument   string `json:"id"`
+	Name         string `json:"name"`
+	Enabled      bool   `json:"enabled"`
+	PayoutBPS    int    `json:"payoutBps"`
+	Source       string `json:"source"`
+	ModelVersion string `json:"modelVersion"`
+}
+
+func (i instrument) policy(enabled bool, payoutBPS int) policy {
+	return policy{
+		Instrument: i.ID, Name: i.Name, Enabled: enabled, PayoutBPS: payoutBPS,
+		Source: otcSource, ModelVersion: i.ModelVersion,
+	}
 }
 
 func (s *Service) listInstruments(w http.ResponseWriter, r *http.Request) error {
@@ -22,13 +31,14 @@ func (s *Service) listInstruments(w http.ResponseWriter, r *http.Request) error 
 	defer rows.Close()
 	items := make([]policy, 0, len(instruments))
 	for rows.Next() {
-		var item policy
-		if err := rows.Scan(&item.Instrument, &item.Enabled, &item.PayoutBPS); err != nil {
+		var id string
+		var enabled bool
+		var payoutBPS int
+		if err := rows.Scan(&id, &enabled, &payoutBPS); err != nil {
 			return err
 		}
-		if i, ok := findInstrument(item.Instrument); ok {
-			item.Name = i.Name
-			items = append(items, item)
+		if i, ok := findInstrument(id); ok && i.isOTC() {
+			items = append(items, i.policy(enabled, payoutBPS))
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -52,7 +62,7 @@ func (s *Service) changePolicy(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	i, ok := findInstrument(r.PathValue("id"))
-	if !ok {
+	if !ok || !i.isOTC() {
 		return problem(404, "Unknown instrument.")
 	}
 	var input struct {
@@ -89,7 +99,7 @@ func (s *Service) changePolicy(w http.ResponseWriter, r *http.Request) error {
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
-	writeJSON(w, 200, policy{i.ID, i.Name, *input.Enabled, input.PayoutBPS})
+	writeJSON(w, 200, i.policy(*input.Enabled, input.PayoutBPS))
 	return nil
 }
 

@@ -1,11 +1,11 @@
-# Digital options simulator implementation plan
+# Trading platform implementation plan
 
-The phases build on the architecture in [README.md](README.md), [FRONTEND.md](FRONTEND.md), and [BACKEND.md](BACKEND.md). Work advances after the current phase meets its exit criteria.
+The table documents the development build. The real-money delivery sequence and API contracts are in [BACKEND.md](BACKEND.md). The required customer and operator pages are in [FRONTEND.md](FRONTEND.md).
 
 | Phase | Backend | Frontend | Exit criteria |
 | --- | --- | --- | --- |
 | 1. Development foundation | Go API, liveness and database readiness, PostgreSQL and migration runner | React and TypeScript workspace shell, same-origin API status | Repeatable bootstrap, migration, builds, and smoke checks |
-| 2. Simulated markets | Seeded dummy feed, ordered ticks, candle aggregation and history, public WebSocket | Instrument picker, live chart, history and connection states | Deterministic replay, candle boundary tests, reconnect without chart gaps |
+| 2. Synthetic OTC markets | Seeded OTC price model, ordered ticks, candle aggregation and history, public WebSocket | Instrument picker, live chart, history and connection states | Deterministic replay, OHLC parity, and recovery from a sequence gap |
 | 3. Accounts and demo wallet | Registration, sessions, demo accounts, immutable ledger | Sign-in, virtual balance and wallet activity | Authorization and ledger reconciliation tests against PostgreSQL |
 | 4. Prediction acceptance | Server-authoritative entry quotes, idempotent submission and atomic debits | Direction, duration and stake controls, pending predictions | Duplicate requests and concurrent debits preserve the correct balance |
 | 5. Settlement and terminal | Recoverable expiry scheduling, durable quote evidence, settlement, account events | Chart overlays, countdowns, outcomes and account reconnect | Restart recovery, no duplicate credits, and an end-to-end demo flow |
@@ -25,9 +25,23 @@ Open the frontend at `http://127.0.0.1:5173`. The API exposes `/healthz` for liv
 
 Run `./scripts/check.sh` for Go tests, Go vet, and the frontend production build. Stop the dev processes with Ctrl+C and run `./scripts/stop.sh` to stop PostgreSQL while preserving its volume. Alternatively, run `docker compose up --build` for the all-container workflow.
 
+## Checkout verification
+
+- A fresh PostgreSQL database applied all five migrations. A second run applied zero. A database upgraded with an open legacy prediction still returned its stored response on retry and settled it against the original price series.
+- Health, readiness, API status, instrument listing, and candle history returned HTTP 200. A Chromium check received frames on both market and authenticated account WebSockets.
+- The API smoke checked registration, session access, account isolation, concurrent debits, duplicate submission, expiry settlement, wallet reconciliation, reset, logout, and policy authorization.
+- Chromium covered registration, login, logout, OTC chart styles and intervals, older history, reconnect after a skipped quote, prediction submission and settlement, virtual wallet history, and responsive layouts. A separate admin browser check saved a payout and displayed its audit entry.
+- The funding API and standalone login, registration, and deposit pages are absent. The production provider and live-contract flows have no implementation to verify in this checkout.
+
+## Operations verification
+
+The API smoke covers wallet summary, ownership-scoped prediction detail, session listing and revocation, admin authorization, wallet reconciliation, and suspension and restoration. Set `SIMULATOR_BROWSER_ADMIN=1` and supply the role command when running the browser test to exercise the admin dashboard in a disposable database.
+
+Grant administrator access to a designated account using the role command below. The account then sees the Administration tab after signing in.
+
 ## Demo behavior
 
-- EUR/USD, GBP/USD, and USD/JPY use a seeded function with one authoritative tick per UTC second. REST history and WebSocket updates use the same generator. The chart supports candles and a line view, six time intervals, older history, reconnect, fullscreen, and open prediction entry lines.
+- EUR/USD OTC, GBP/USD OTC, and USD/JPY OTC generate one reproducible quote per UTC second. REST history and WebSocket updates use the same generator. The chart supports candles and a line view, six time intervals, older history, reconnect, fullscreen, and open prediction entry lines.
 - Registration creates 10,000 virtual units and a ledger entry in the same transaction. Sessions expire after 12 hours. A balance reset requires all predictions to be settled and has a one-hour cooldown after a completed reset.
 - Predictions use 15, 30, or 60 seconds and stakes from 1 to 1,000 virtual units. Acceptance records the entry price and payout in a transaction with the debit. Settlement uses the simulated tick at the whole UTC second of expiry. An equal tick refunds the stake. The initial profit payout is 80%, rounded down to the smallest wallet unit.
 - The recovery worker scans PostgreSQL for expired predictions on startup and thereafter. PostgreSQL row locks and ledger constraints keep retries safe. Account sockets report versioned snapshots and the browser reloads activity after updates or reconnects.

@@ -149,3 +149,8 @@ footer { margin-top: 1rem; color: var(--muted); font-size: .73rem; }
   display: flex; align-items: center; flex-wrap: wrap; gap: .65rem;
   padding: .65rem .85rem; border-bottom: 1px solid var(--border); color: var(--muted);
 }
+
+.operations-stats { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; margin: 0; }
+.operations-stats dt { color: var(--muted); font-size: .8rem; }
+.operations-stats dd { margin: 0; font-size: 1.25rem; font-weight: 700; }
+.operations-paging { display: flex; gap: .5rem; }

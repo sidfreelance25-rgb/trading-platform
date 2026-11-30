@@ -47,7 +47,10 @@ func run() error {
 	sim := simulator.New(pool, os.Getenv("SECURE_COOKIES") == "1")
 	router := routes(func(ctx context.Context) error {
 		var ready bool
-		err := pool.QueryRow(ctx, "SELECT to_regclass('simulator.predictions') IS NOT NULL").Scan(&ready)
+		err := pool.QueryRow(ctx, `SELECT to_regclass('simulator.customer_audit') IS NOT NULL AND (
+			SELECT count(*) FROM simulator.instrument_policies
+			WHERE instrument IN ('EURUSD-OTC', 'GBPUSD-OTC', 'USDJPY-OTC')
+		) = 3`).Scan(&ready)
 		if err == nil && !ready {
 			return errors.New("database migrations required")
 		}

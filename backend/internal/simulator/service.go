@@ -7,6 +7,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -39,6 +40,14 @@ func (s *Service) Routes(r interface{ Handle(string, http.Handler) }) {
 	s.route(mux, "POST /api/v1/auth/login", s.login)
 	s.route(mux, "POST /api/v1/auth/logout", s.logout)
 	s.route(mux, "GET /api/v1/me", s.me)
+	s.route(mux, "GET /api/v1/auth/sessions", s.sessions)
+	s.route(mux, "DELETE /api/v1/auth/sessions/{id}", s.revokeSession)
+	s.route(mux, "GET /api/v1/wallet", s.wallet)
+	s.route(mux, "GET /api/v1/predictions/{id}", s.predictionDetail)
+	s.route(mux, "GET /api/v1/admin/customers", s.customers)
+	s.route(mux, "POST /api/v1/admin/customers/{id}/restrictions", s.changeRestriction)
+	s.route(mux, "GET /api/v1/admin/customer-audit", s.customerAudit)
+	s.route(mux, "GET /api/v1/admin/overview", s.overview)
 	s.route(mux, "GET /api/v1/wallet/transactions", s.ledger)
 	s.route(mux, "POST /api/v1/wallet/reset", s.resetWallet)
 	s.route(mux, "GET /api/v1/predictions", s.listPredictions)
@@ -60,9 +69,12 @@ func problem(code int, message string) error { return httpError{code, message} }
 
 func (s *Service) route(mux *http.ServeMux, pattern string, f func(http.ResponseWriter, *http.Request) error) {
 	mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/v1/") {
+			defer s.observeAPI(time.Now())
+		}
 		w.Header().Set("Cache-Control", "no-store")
 		// Browser mutations require JSON, which also forces a preflight on cross-origin requests.
-		if r.Method == http.MethodPost || r.Method == http.MethodPut {
+		if r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodDelete {
 			if r.Header.Get("Content-Type") != "application/json" {
 				writeJSON(w, 415, map[string]string{"error": "Send application/json."})
 				return

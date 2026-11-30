@@ -3,10 +3,13 @@ import assert from 'node:assert/strict'
 const base = process.env.SIMULATOR_TEST_URL || 'http://127.0.0.1:3000'
 const count = Number(process.env.SIMULATOR_LOAD_CLIENTS || 50)
 assert.ok(Number.isInteger(count) && count > 0 && count <= 500)
-const instruments = ['EURUSD', 'GBPUSD', 'USDJPY']
+const instruments = ['EURUSD-OTC', 'GBPUSD-OTC', 'USDJPY-OTC']
+const observed = new Map()
 
 async function readMarket(index) {
-  const url = new URL('/ws/market/' + instruments[index % instruments.length], base)
+  const instrument = instruments[index % instruments.length]
+  const url = new URL('/ws/market/' + instrument, base)
+  url.searchParams.set('interval', '300')
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
   const start = performance.now()
   const ws = new WebSocket(url)
@@ -26,6 +29,14 @@ async function readMarket(index) {
         try {
           const message = JSON.parse(event.data)
           assert.ok(message.sequence > sequence)
+          assert.equal(message.price, message.candle.close)
+          const key = instrument + ':' + message.sequence
+          const published = observed.get(key)
+          if (published) {
+            assert.deepEqual(message.candle, published)
+          } else {
+            observed.set(key, message.candle)
+          }
           sequence = message.sequence
           if (++received === 1) first = performance.now() - start
           if (received === 5) stop(resolve)(first)

@@ -81,8 +81,12 @@ func (s *Service) placePrediction(w http.ResponseWriter, r *http.Request) error 
 
 	// This lock serializes duplicate requests and concurrent debits for the account.
 	var balance int64
-	if err := tx.QueryRow(ctx, "SELECT balance FROM simulator.accounts WHERE id=$1 FOR UPDATE", user.ID).Scan(&balance); err != nil {
+	var suspended bool
+	if err := tx.QueryRow(ctx, "SELECT balance,suspended FROM simulator.accounts WHERE id=$1 FOR UPDATE", user.ID).Scan(&balance, &suspended); err != nil {
 		return err
+	}
+	if suspended {
+		return problem(403, "Account access is restricted.")
 	}
 	rows, err := tx.Query(ctx, `SELECT `+predictionFields+` FROM simulator.predictions WHERE account_id=$1 AND request_key=$2`, user.ID, key)
 	if err != nil {
@@ -98,6 +102,9 @@ func (s *Service) placePrediction(w http.ResponseWriter, r *http.Request) error 
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return err
+	}
+	if !i.isOTC() {
+		return problem(409, "This market is retired. Select an OTC market.")
 	}
 	if input.Stake > balance {
 		return problem(409, "Insufficient virtual balance.")
@@ -236,6 +243,7 @@ func (s *Service) settleOne(ctx context.Context, id int64) error {
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
+	s.metrics.settlementDelayMicros.Add(uint64(max(0, s.now().Sub(p.ExpiresAt).Microseconds())))
 	s.metrics.settled.Add(1)
 	return nil
 }

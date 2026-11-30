@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { chromium } from 'playwright'
 
 const browser = await chromium.launch({
@@ -11,21 +12,36 @@ page.setDefaultTimeout(10000)
 const base = process.env.SIMULATOR_TEST_URL || 'http://127.0.0.1:3000'
 const email = 'browser-' + crypto.randomUUID() + '@example.com'
 const password = 'demo-' + crypto.randomUUID()
+let skipQuote = false
+await page.routeWebSocket(/\/ws\/market\/GBPUSD-OTC\?interval=15$/, client => {
+  const upstream = client.connectToServer()
+  upstream.onMessage(message => {
+    if (skipQuote) {
+      skipQuote = false
+      return
+    }
+    client.send(message)
+  })
+})
 
 try {
   await page.goto(base)
   await page.getByText('Live', { exact: true }).waitFor()
   assert.ok(await page.locator('.chart-canvas canvas').count())
-  await page.getByLabel('Market', { exact: true }).selectOption('GBPUSD')
+  await page.getByLabel('Market', { exact: true }).selectOption('GBPUSD-OTC')
   await page.getByText('Live', { exact: true }).waitFor()
+  await page.getByText('Synthetic OTC', { exact: true }).waitFor()
   await page.getByRole('combobox', { name: 'Candle interval' }).selectOption('15')
   await page.getByText('Live', { exact: true }).waitFor()
   await page.getByRole('combobox', { name: 'Chart style' }).selectOption('line')
   const [history] = await Promise.all([
-    page.waitForResponse(response => response.url().includes('GBPUSD/candles?before=') && response.url().endsWith('interval=15') && response.ok()),
+    page.waitForResponse(response => response.url().includes('GBPUSD-OTC/candles?before=') && response.url().endsWith('interval=15') && response.ok()),
     page.getByRole('button', { name: 'Load earlier' }).click(),
   ])
   assert.equal((await history.json()).candles.length, 120)
+  skipQuote = true
+  await page.getByText('Reconnecting', { exact: true }).waitFor()
+  await page.getByText('Live', { exact: true }).waitFor()
 
   await page.getByRole('button', { name: 'Create demo account', exact: true }).click()
   await page.getByLabel('Email').fill(email)
@@ -50,12 +66,41 @@ try {
   await page.getByText('Demo balance').waitFor()
   await page.getByText(/^(Won|Lost|Refunded)$/, { exact: true }).waitFor()
 
+  await page.getByRole('button', { name: 'Security' }).click()
+  await page.getByText(/Current session · expires/).waitFor()
+
+  if (process.env.SIMULATOR_BROWSER_ADMIN === '1' && process.env.SIMULATOR_ROLE_COMMAND) {
+    const customer = 'admin-target-' + crypto.randomUUID() + '@example.com'
+    const signup = await fetch(base + '/api/v1/auth/register', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: customer, password: 'demo-' + crypto.randomUUID() }),
+    })
+    assert.equal(signup.status, 201)
+    execFileSync(process.env.SIMULATOR_ROLE_COMMAND, [email, 'admin'])
+    await page.reload()
+    await page.getByRole('button', { name: 'Administration' }).click()
+    await page.getByRole('heading', { name: 'Operations overview' }).waitFor()
+    const row = page.getByRole('row').filter({ hasText: customer })
+    await row.getByText('Matched', { exact: true }).waitFor()
+    await row.getByRole('button', { name: 'Suspend' }).click()
+    await page.getByLabel('Reason', { exact: true }).fill('Browser operations check')
+    await page.getByRole('button', { name: 'Confirm' }).click()
+    await row.getByText('Suspended', { exact: true }).waitFor()
+    await page.getByText(new RegExp(customer + ' suspended by')).waitFor()
+    await row.getByRole('button', { name: 'Restore' }).click()
+    await page.getByLabel('Reason', { exact: true }).fill('Browser restore check')
+    await page.getByRole('button', { name: 'Confirm' }).click()
+    await row.getByText('Active', { exact: true }).waitFor()
+    await page.getByText(new RegExp(customer + ' restored by')).waitFor()
+    console.log('Admin browser flow passed: reconciliation, suspension, restoration, and audit.')
+  }
+
   for (const width of [1360, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 840 })
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'Page overflow at ' + width)
   }
   assert.deepEqual(runtimeErrors, [])
-  console.log('Browser flow passed: live chart, history, registration, prediction, settlement, ledger, login, and responsive layouts.')
+  console.log('Browser flow passed: synthetic OTC chart, history, reconnect after a skipped quote, registration, prediction, settlement, ledger, login, and responsive layouts.')
 } finally {
   await browser.close()
 }

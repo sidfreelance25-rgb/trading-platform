@@ -41,7 +41,7 @@ try {
   const cookie = signup.headers.get('set-cookie').split(';')[0]
   const accepted = await fetch(base + '/api/v1/predictions', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie },
-    body: JSON.stringify({ instrument: 'USDJPY', direction: 'DOWN', stake: 5000, duration: 15, requestKey: crypto.randomUUID() }),
+    body: JSON.stringify({ instrument: 'USDJPY-OTC', direction: 'DOWN', stake: 5000, duration: 15, requestKey: crypto.randomUUID() }),
   })
   assert.equal(accepted.status, 201)
   const open = await accepted.json()

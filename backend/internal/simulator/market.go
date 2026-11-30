@@ -12,16 +12,21 @@ import (
 )
 
 type instrument struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Base  int64  `json:"-"`
-	Swing int64  `json:"-"`
+	ID           string
+	Name         string
+	Base         int64
+	Swing        int64
+	PriceStep    int64
+	ModelVersion string
 }
 
 var instruments = []instrument{
-	{"EURUSD", "EUR / USD", 108650, 1100},
-	{"GBPUSD", "GBP / USD", 126450, 1400},
-	{"USDJPY", "USD / JPY", 15245000, 55000},
+	{ID: "EURUSD-OTC", Name: "EUR / USD", Base: 108650, Swing: 1100, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "GBPUSD-OTC", Name: "GBP / USD", Base: 126450, Swing: 1400, PriceStep: 1, ModelVersion: otcModelVersion},
+	{ID: "USDJPY-OTC", Name: "USD / JPY", Base: 15245000, Swing: 55000, PriceStep: 100, ModelVersion: otcModelVersion},
+	{ID: "EURUSD", Name: "EUR / USD", Base: 108650, Swing: 1100},
+	{ID: "GBPUSD", Name: "GBP / USD", Base: 126450, Swing: 1400},
+	{ID: "USDJPY", Name: "USD / JPY", Base: 15245000, Swing: 55000},
 }
 
 func findInstrument(id string) (instrument, bool) {
@@ -33,14 +38,21 @@ func findInstrument(id string) (instrument, bool) {
 	return instrument{}, false
 }
 
+func (i instrument) isOTC() bool { return i.ModelVersion != "" }
+
 // Prices are integer units at a scale of 100,000. Every UTC second has one
 // reproducible tick per instrument, independent of accounts and predictions.
 func (i instrument) price(second int64) int64 {
+	if i.ModelVersion == otcModelVersion {
+		return i.otcPrice(second)
+	}
+	return i.legacyPrice(second)
+}
+
+// The original curve is kept for the legacy symbols and their predictions.
+func (i instrument) legacyPrice(second int64) int64 {
 	seed := uint64(i.Base)
-	noise := uint64(second) + seed
-	noise = (noise ^ (noise >> 30)) * 0xbf58476d1ce4e5b9
-	noise = (noise ^ (noise >> 27)) * 0x94d049bb133111eb
-	noise ^= noise >> 31
+	noise := mixPriceSeed(uint64(second) + seed)
 	t := float64(second) + float64(seed%997)
 	offset := .48*math.Sin(t/61) + .29*math.Sin(t/17) + .16*math.Sin(t/5) + .07*(float64(noise%1000)/500-1)
 	return i.Base + int64(math.Round(float64(i.Swing)*offset))
@@ -54,14 +66,18 @@ type candle struct {
 	Close int64 `json:"close"`
 }
 
+func (c *candle) addTick(price int64) {
+	c.Close = price
+	c.High = max(c.High, price)
+	c.Low = min(c.Low, price)
+}
+
 func (i instrument) candle(second, interval int64) candle {
 	start := second - second%interval
 	open := i.price(start)
 	result := candle{start, open, open, open, open}
 	for tick := start + 1; tick <= second; tick++ {
-		result.Close = i.price(tick)
-		result.High = max(result.High, result.Close)
-		result.Low = min(result.Low, result.Close)
+		result.addTick(i.price(tick))
 	}
 	return result
 }
@@ -132,15 +148,23 @@ func (s *Service) marketSocket(w http.ResponseWriter, r *http.Request) error {
 	ticker := time.NewTicker(250 * time.Millisecond)
 	defer ticker.Stop()
 	var last int64
+	var current candle
+	sent := false
 	for {
-		second := s.now().Unix()
-		if second != last {
+		now := s.now()
+		second := now.Unix()
+		if !sent || second != last {
+			if sent && second == last+1 && second%interval != 0 {
+				current.addTick(i.price(second))
+			} else {
+				current = i.candle(second, interval)
+			}
 			update := struct {
 				Sequence   int64  `json:"sequence"`
 				Price      int64  `json:"price"`
 				ServerTime int64  `json:"serverTime"`
 				Candle     candle `json:"candle"`
-			}{second, i.price(second), s.now().UnixMilli(), i.candle(second, interval)}
+			}{second, current.Close, now.UnixMilli(), current}
 			writeCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 			err := wsjson.Write(writeCtx, conn, update)
 			cancel()
@@ -148,6 +172,7 @@ func (s *Service) marketSocket(w http.ResponseWriter, r *http.Request) error {
 				return nil
 			}
 			last = second
+			sent = true
 		}
 		select {
 		case <-ctx.Done():

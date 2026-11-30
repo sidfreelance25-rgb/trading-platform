@@ -158,9 +158,13 @@ func (s *Service) createSession(ctx context.Context, db interface {
 	token := base64.RawURLEncoding.EncodeToString(key)
 	hash := sha256.Sum256([]byte(token))
 	expiry := s.now().Add(sessionLifetime)
-	if _, err := db.Exec(ctx, `INSERT INTO simulator.sessions (token_hash,account_id,expires_at)
-		VALUES ($1,$2,$3)`, hash[:], id, expiry); err != nil {
+	tag, err := db.Exec(ctx, `INSERT INTO simulator.sessions (token_hash,account_id,expires_at)
+		SELECT $1,id,$3 FROM simulator.accounts WHERE id=$2 AND NOT suspended FOR SHARE`, hash[:], id, expiry)
+	if err != nil {
 		return nil, err
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, problem(403, "Account access is restricted.")
 	}
 	cookie := s.cookie(token)
 	cookie.Expires = expiry
@@ -195,7 +199,7 @@ func (s *Service) identity(r *http.Request) (account, error) {
 	var user account
 	err = s.db.QueryRow(r.Context(), `SELECT a.id,a.email,a.role,a.balance,a.version
 		FROM simulator.sessions s JOIN simulator.accounts a ON a.id=s.account_id
-		WHERE s.token_hash=$1 AND s.expires_at>now()`, hash[:]).
+		WHERE s.token_hash=$1 AND s.expires_at>now() AND NOT a.suspended`, hash[:]).
 		Scan(&user.ID, &user.Email, &user.Role, &user.Balance, &user.Version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return user, problem(401, "Sign in to continue.")
@@ -291,9 +295,13 @@ func (s *Service) resetWallet(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if err := tx.QueryRow(ctx, "SELECT balance,version FROM simulator.accounts WHERE id=$1 FOR UPDATE", user.ID).
-		Scan(&user.Balance, &user.Version); err != nil {
+	var suspended bool
+	if err := tx.QueryRow(ctx, "SELECT balance,version,suspended FROM simulator.accounts WHERE id=$1 FOR UPDATE", user.ID).
+		Scan(&user.Balance, &user.Version, &suspended); err != nil {
 		return err
+	}
+	if suspended {
+		return problem(403, "Account access is restricted.")
 	}
 	var open, onCooldown bool
 	err = tx.QueryRow(ctx, `SELECT

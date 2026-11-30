@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CandlestickSeries, LineSeries, ColorType, createChart, CrosshairMode, LineStyle, type ISeriesApi, type UTCTimestamp } from 'lightweight-charts'
 import { Maximize, RefreshCw } from 'lucide-react'
-import { api, price, socket, type Candle, type MarketTick, type Instrument, type Prediction } from './api'
+import { api, price, pricePrecision, socket, type Candle, type MarketTick, type Instrument, type Prediction } from './api'
 
 type History = { candles: Candle[]; sequence: number }
 
@@ -41,7 +41,7 @@ export function MarketChart({ instrument, predictions, onStatus, onClock }: {
       rightPriceScale: { borderColor: '#263342' },
       timeScale: { timeVisible: true, secondsVisible: true, borderColor: '#263342', rightOffset: 4 },
     })
-    const precision = instrument.id === 'USDJPY' ? 3 : 5
+    const precision = pricePrecision(instrument.id)
     const series = chart.addSeries(CandlestickSeries, {
       upColor: '#31d6aa', downColor: '#f47785', borderVisible: false, wickUpColor: '#31d6aa', wickDownColor: '#f47785',
       priceFormat: { type: 'price', precision, minMove: 10 ** -precision },
@@ -65,16 +65,18 @@ export function MarketChart({ instrument, predictions, onStatus, onClock }: {
     let retry = 0
     let watchdog = 0
     let lastSequence = 0
+    let receivedLiveTick = false
     let loaded = false
     let delay = 1000
 
     const apply = (tick: MarketTick) => {
-      if (tick.sequence <= lastSequence) return
+      if (tick.sequence < lastSequence || (receivedLiveTick && tick.sequence === lastSequence)) return
       if (lastSequence && tick.sequence > lastSequence + 1) {
         ws?.close()
         return
       }
       lastSequence = tick.sequence
+      receivedLiveTick = true
       const tail = candles.at(-1)
       if (tail?.time === tick.candle.time) candles[candles.length - 1] = tick.candle
       else candles.push(tick.candle)
@@ -97,6 +99,7 @@ export function MarketChart({ instrument, predictions, onStatus, onClock }: {
     const connect = () => {
       loaded = false
       lastSequence = 0
+      receivedLiveTick = false
       const queued: MarketTick[] = []
       ws = socket('/ws/market/' + instrument.id + intervalQuery)
       const current = ws
@@ -117,10 +120,13 @@ export function MarketChart({ instrument, predictions, onStatus, onClock }: {
           candles = [...(contiguous ? earlier : []), ...data].slice(-960)
           setData(candles)
           chart.timeScale().scrollToRealTime()
+          lastSequence = history.sequence
           loaded = true
           delay = 1000
-          const newest = queued.at(-1)
-          if (newest && newest.sequence >= history.sequence) apply(newest)
+          for (const tick of queued) {
+            apply(tick)
+            if (current.readyState !== WebSocket.OPEN) break
+          }
         } catch {
           current.close()
         }
@@ -192,10 +198,13 @@ export function MarketChart({ instrument, predictions, onStatus, onClock }: {
 
   const rising = last === undefined || open === undefined || last >= open
   return (
-    <section className="chart-panel panel" ref={frame} aria-label="Simulated price chart">
+    <section className="chart-panel panel" ref={frame} aria-label="Market price chart">
       <div className="chart-top">
         <div>
-          <div className="chart-symbol">{instrument.name} <span className="tag">Simulated</span></div>
+          <div className="chart-symbol">
+            {instrument.name}
+            {instrument.source === 'synthetic_otc' && <span className="tag">Synthetic OTC</span>}
+          </div>
           <div className={rising ? 'market-price positive' : 'market-price negative'}>
             {last === undefined ? '—' : price(last, instrument.id)}
           </div>

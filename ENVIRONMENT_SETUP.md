@@ -1,5 +1,7 @@
 # Project Environment Setup
 
+This guide applies to the local development build, which uses simulated prices and virtual balances. See [BACKEND.md](BACKEND.md) for the real-money implementation and provider requirements.
+
 ## Purpose
 Make the project runnable on a fresh PC, VPS, or Codex/cloud agent. This is a development bootstrap guide, not a production deployment guide. Read README.md, FRONTEND.md and BACKEND.md first.
 

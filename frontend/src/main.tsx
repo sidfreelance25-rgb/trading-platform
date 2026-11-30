@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Activity, ArrowDownRight, ArrowUpRight, ChevronDown, CircleHelp, Clock3, Layers3, Wallet } from 'lucide-react'
 import { AdminPanel, AuthDialog } from './AccountPanel'
+import { AccountSessions, AdminOperations } from './Operations'
 import { MarketChart } from './MarketChart'
 import { api, APIError, errorText, price, socket, units, type Account, type Instrument, type LedgerEntry, type Prediction } from './api'
 import './styles.css'
@@ -10,13 +11,13 @@ const durations = [15, 30, 60]
 
 function App() {
   const [markets, setMarkets] = useState<Instrument[]>([])
-  const [marketId, setMarketId] = useState('EURUSD')
+  const [marketId, setMarketId] = useState<string>()
   const [marketError, setMarketError] = useState('')
   const [account, setAccount] = useState<Account>()
   const [authMode, setAuthMode] = useState<'login' | 'register' | null>(null)
   const [predictions, setPredictions] = useState<Prediction[]>([])
   const [ledger, setLedger] = useState<LedgerEntry[]>([])
-  const [tab, setTab] = useState<'positions' | 'wallet' | 'admin'>('positions')
+  const [tab, setTab] = useState<'positions' | 'wallet' | 'admin' | 'security'>('positions')
   const [duration, setDuration] = useState(15)
   const [stake, setStake] = useState('25')
   const [live, setLive] = useState(false)
@@ -27,7 +28,7 @@ function App() {
   const onClock = useCallback((value: number) => { offset.current = value }, [])
   const pending = useRef<{ payload: string; key: string; email: string } | undefined>(undefined)
 
-  const market = markets.find(instrument => instrument.id === marketId)
+  const market = markets.find(instrument => instrument.id === marketId) ?? markets[0]
   const minor = Math.round(Number(stake) * 100)
   const validStake = /^\d+(\.\d{1,2})?$/.test(stake) && minor >= 100 && minor <= 100000
   const possibleProfit = market && validStake ? Math.floor(minor * market.payoutBps / 10000) : 0
@@ -191,9 +192,11 @@ function App() {
         <div className="workspace-heading">
           <div><h1>Trading terminal</h1><p>Predict price direction with virtual funds.</p></div>
           <label className="market-select"><Layers3 size={17} /><span className="sr-only">Market</span>
-            <select aria-label="Market" value={marketId} onChange={event => { setLive(false); setMarketId(event.target.value) }}>
-              {markets.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-              {markets.length === 0 && <option value="EURUSD">Select a market</option>}
+            <select aria-label="Market" value={market?.id ?? ''} onChange={event => { setLive(false); setMarketId(event.target.value) }}>
+              {markets.map(item => <option key={item.id} value={item.id}>
+                {item.name}{item.source === 'synthetic_otc' ? ' OTC' : ''}
+              </option>)}
+              {markets.length === 0 && <option value="">Select a market</option>}
             </select><ChevronDown size={15} />
           </label>
         </div>
@@ -233,6 +236,7 @@ function App() {
           <nav className="history-tabs" aria-label="Account activity">
             <button aria-pressed={tab === 'positions'} onClick={() => setTab('positions')}>Predictions {account && <span>{openCount} open</span>}</button>
             <button aria-pressed={tab === 'wallet'} onClick={() => setTab('wallet')}>Wallet activity</button>
+            {account && <button aria-pressed={tab === 'security'} onClick={() => setTab('security')}>Security</button>}
             {account?.role === 'admin' && <button aria-pressed={tab === 'admin'} onClick={() => setTab('admin')}>Administration</button>}
           </nav>
           {!account ? <div className="empty-state"><Activity size={23} /><p>Sign in to view your demo account activity.</p></div> :
@@ -245,11 +249,15 @@ function App() {
               </div>
               <WalletHistory ledger={ledger} />
             </> :
-            account.role === 'admin' && <AdminPanel markets={markets} onChange={updated =>
-              setMarkets(previous => previous.map(item => item.id === updated.id ? updated : item))
-            } />}
+            tab === 'security' ? <AccountSessions /> :
+            account.role === 'admin' && <>
+              <AdminOperations />
+              <AdminPanel markets={markets} onChange={updated =>
+                setMarkets(previous => previous.map(item => item.id === updated.id ? updated : item))
+              } />
+            </>}
         </section>
-        <footer>Simulated prices and virtual funds. For practice only.</footer>
+        <footer>Synthetic OTC prices and virtual funds.</footer>
       </main>
       <AuthDialog mode={authMode} onMode={setAuthMode} onDone={user => {
         setPredictions([])

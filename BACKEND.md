@@ -14,11 +14,15 @@ The paths below describe the checkout. The product API contract in the next sect
 | `GET /api/v1/instruments/{id}/candles`, `GET /ws/market/{id}` | Public | Synthetic OTC candle history and live updates |
 | `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/logout` | Session-aware | Password-based registration and cookie sessions. Registration credits virtual funds |
 | `GET /api/v1/me`, `GET /ws/account` | Customer | Current profile and account snapshots |
+| `DELETE /api/v1/me` | Registered customer | Confirm the current password, close the account, and revoke sessions. Admin history retains all records with a deleted status. |
 | `GET /api/v1/auth/sessions`, `DELETE /api/v1/auth/sessions/{id}` | Customer | List active sessions and revoke an owned session. Public session IDs are separate from cookie token hashes |
 | `GET /api/v1/wallet`, `GET /api/v1/wallet/transactions`, `POST /api/v1/wallet/reset` | Customer | Virtual ledger and reset |
 | `GET /api/v1/predictions`, `GET /api/v1/predictions/{id}`, `POST /api/v1/predictions` | Customer | List and submit predictions using virtual funds |
 | `GET /api/v1/admin/audit`, `PUT /api/v1/admin/instruments/{id}` | Admin | Read policy audit and change future market settings |
 | `GET /api/v1/admin/overview`, `GET /api/v1/admin/customers`, `POST /api/v1/admin/customers/{id}/restrictions`, `GET /api/v1/admin/customer-audit` | Admin | Operations summary, paginated wallet reconciliation, audited suspension and restoration |
+| `POST /api/v1/admin/customers`, `DELETE /api/v1/admin/customers/{id}` | Admin | Create a customer without changing the administrator's session, or revoke customer access and retain financial records |
+| `POST /api/v1/admin/customers/{id}/credit` | Admin | Credit virtual funds using a positive amount in minor units, a reason, and a request UUID that prevents duplicate credits |
+| `GET /api/v1/admin/transactions`, `GET /api/v1/admin/trades`, `GET /api/v1/admin/actions` | Admin | Browse paginated wallet movements, trade transactions, and management activity. Filter by customer ID, email, and record type. Trades also support market filtering. |
 | `GET /metrics` | Separate loopback listener when configured | Prometheus-format counters and gauges for API response time, settlement delay, open sockets, and pool usage |
 
 ## Synthetic OTC feed
@@ -29,7 +33,7 @@ The candle endpoints aggregate the same one-second quotes used for prediction en
 
 The OTC symbols have separate IDs. Their initial trading policies are inherited from their preceding symbols. Those preceding IDs remain readable for chart and prediction history, and open predictions settle against the original source. A future incompatible price model needs a distinct source identity or a stored version that the settlement engine can resolve.
 
-Suspending a customer revokes their sessions and gates authenticated use. Previously accepted predictions still settle and post their ledger entries. Restoring access requires the customer to sign in again.
+Suspending a customer revokes their sessions and gates authenticated use. Previously accepted predictions still settle and post their ledger entries. Restoring access requires the customer to sign in again. Deleted accounts retain their email in admin history and free it for registration. A new account receives a new ID and wallet. Suspended accounts retain their email reservation.
 
 ## Required API surface
 

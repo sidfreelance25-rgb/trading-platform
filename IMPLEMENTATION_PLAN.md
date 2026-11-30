@@ -37,13 +37,13 @@ Run `./scripts/check.sh` for Go tests, Go vet, and the frontend production build
 
 The API smoke covers wallet summary, ownership-scoped prediction detail, session listing and revocation, admin authorization, wallet reconciliation, and suspension and restoration. Set `SIMULATOR_BROWSER_ADMIN=1` and supply the role command when running the browser test to exercise the admin dashboard in a disposable database.
 
-Grant administrator access to a designated account using the role command below. The account then sees the Administration tab after signing in.
+Grant administrator access to a designated account using the role command below. After signing in, open `/admin` directly or select **Administration** from the trading terminal or profile. The console manages virtual wallets and displays trade and wallet history. Deleted users lose access permanently and their financial records remain visible.
 
 ## Demo behavior
 
 - EUR/USD OTC, GBP/USD OTC, and USD/JPY OTC generate one reproducible quote per UTC second. REST history and WebSocket updates use the same generator. The chart supports candles and a line view, six time intervals, older history, reconnect, fullscreen, and open prediction entry lines.
 - Registration creates 10,000 virtual units and a ledger entry in the same transaction. Sessions expire after 12 hours. A balance reset requires all predictions to be settled and has a one-hour cooldown after a completed reset.
-- Predictions use 15, 30, or 60 seconds and stakes from 1 to 1,000 virtual units. Acceptance records the entry price and payout in a transaction with the debit. Settlement uses the simulated tick at the whole UTC second of expiry. An equal tick refunds the stake. The initial profit payout is 80%, rounded down to the smallest wallet unit.
+- Predictions use whole-second durations from 5 to 60 seconds and amounts from 1 to 1,000 virtual units. Acceptance records the entry price and payout in a transaction with the debit. Settlement uses the simulated tick at the whole UTC second of expiry. An equal tick refunds the stake. The initial profit payout is 80%, rounded down to the smallest wallet unit.
 - The recovery worker scans PostgreSQL for expired predictions on startup and thereafter. PostgreSQL row locks and ledger constraints keep retries safe. Account sockets report versioned snapshots and the browser reloads activity after updates or reconnects.
 - Administrators can pause markets, change future payouts, and review their audit history. To grant a role, create the account through the interface and run the command below from `backend` with `DATABASE_URL` supplied through the development environment. Use `user` to revoke the administrator role.
 

@@ -1,31 +1,34 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, errorText, units } from './api'
 
-type Customer = { id: number; email: string; role: string; balance: number; suspended: boolean; reconciled: boolean }
+export type Customer = { id: number; email: string; role: string; balance: number; suspended: boolean; deleted: boolean; reconciled: boolean }
 type CustomerPage = { customers: Customer[]; nextAfter: number }
 type Restriction = { id: number; actor: string; customer: string; suspended: boolean; reason: string; at: string }
 type Overview = { customers: number; suspended: number; openTrades: number; overdueTrades: number; activeSockets: number }
 
-export function AdminOperations() {
+export function AdminOperations({ onHistory }: { onHistory: (customer: Customer, view: 'transactions' | 'trades') => void }) {
   const [overview, setOverview] = useState<Overview>()
   const [customers, setCustomers] = useState<CustomerPage>()
   const [audit, setAudit] = useState<Restriction[]>([])
   const [after, setAfter] = useState(0)
-  const [selected, setSelected] = useState<Customer>()
+  const [filter, setFilter] = useState({ q: '', status: '' })
+  const [selected, setSelected] = useState<{ customer: Customer; action: 'access' | 'credit' | 'delete' }>()
+  const [creating, setCreating] = useState(false)
+  const pendingCredit = useRef<{ payload: string; key: string }>(undefined)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [saving, setSaving] = useState(false)
   const load = useCallback(async (signal?: AbortSignal) => {
     const [stats, page, records] = await Promise.all([
       api<Overview>('/admin/overview', { signal }),
-      api<CustomerPage>('/admin/customers' + (after ? '?after=' + after : ''), { signal }),
+      api<CustomerPage>('/admin/customers?' + new URLSearchParams({ ...filter, after: after ? String(after) : '' }), { signal }),
       api<Restriction[]>('/admin/customer-audit', { signal }),
     ])
     if (signal?.aborted) return
     setOverview(stats)
     setCustomers(page)
     setAudit(records)
-  }, [after])
+  }, [after, filter])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -38,17 +41,55 @@ export function AdminOperations() {
   async function change(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!selected) return
-    const reason = new FormData(event.currentTarget).get('reason')
+    const data = new FormData(event.currentTarget)
+    const reason = String(data.get('reason') ?? '').trim()
+    const { customer, action } = selected
+    const path = '/admin/customers/' + customer.id
     setError('')
     setNotice('')
     setSaving(true)
     try {
-      await api<void>('/admin/customers/' + selected.id + '/restrictions', {
-        method: 'POST', body: JSON.stringify({ suspended: !selected.suspended, reason }),
-      })
-      setNotice(selected.suspended ? 'Customer access restored.' : 'Customer access suspended and sessions revoked.')
+      if (action === 'credit') {
+        const amount = Math.round(Number(data.get('amount')) * 100)
+        const payload = JSON.stringify({ customer: customer.id, amount, reason })
+        if (pendingCredit.current?.payload !== payload) pendingCredit.current = { payload, key: crypto.randomUUID() }
+        await api(path + '/credit', {
+          method: 'POST', body: JSON.stringify({ amount, reason, requestKey: pendingCredit.current.key }),
+        })
+        pendingCredit.current = undefined
+        setNotice('Virtual wallet credited.')
+      } else if (action === 'delete') {
+        await api(path, { method: 'DELETE', body: JSON.stringify({ reason }) })
+        setNotice('Customer deleted and sessions revoked.')
+      } else {
+        await api(path + '/restrictions', {
+          method: 'POST', body: JSON.stringify({ suspended: !customer.suspended, reason }),
+        })
+        setNotice(customer.suspended ? 'Customer access restored.' : 'Customer access suspended and sessions revoked.')
+      }
       setSelected(undefined)
       await load()
+    } catch (failure) {
+      setError(errorText(failure))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    setError('')
+    setNotice('')
+    setSaving(true)
+    try {
+      const user = await api<{ email: string }>('/admin/customers', {
+        method: 'POST', body: JSON.stringify({ email: data.get('email'), password: data.get('password') }),
+      })
+      setCreating(false)
+      setNotice('Created ' + user.email)
+      setAfter(0)
+      setFilter({ q: user.email, status: '' })
     } catch (failure) {
       setError(errorText(failure))
     } finally {
@@ -68,18 +109,49 @@ export function AdminOperations() {
     {error && <p role="alert" className="negative">{error}</p>}
     {notice && <p role="status" className="positive">{notice}</p>}
     <h3>Customers and wallet reconciliation</h3>
+    <form key={filter.q + filter.status} onSubmit={event => {
+      event.preventDefault()
+      const data = new FormData(event.currentTarget)
+      setAfter(0)
+      setSelected(undefined)
+      setFilter({ q: String(data.get('q') ?? ''), status: String(data.get('status') ?? '') })
+    }}>
+      <label>Search users <input name="q" defaultValue={filter.q} maxLength={254} placeholder="Email or user ID" /></label>
+      <label>Status <select name="status" aria-label="Status" defaultValue={filter.status}>
+        <option value="">All accounts</option><option value="active">Active</option>
+        <option value="suspended">Suspended</option><option value="deleted">Deleted</option>
+      </select></label>
+      <button className="secondary-button" disabled={saving}>Apply filters</button>
+      <button className="secondary-button" type="button" disabled={saving} onClick={() => { setCreating(!creating); setSelected(undefined) }}>Add user</button>
+    </form>
+    {creating && <form onSubmit={event => void create(event)}>
+      <label>Email <input type="email" name="email" required maxLength={254} /></label>
+      <label>Initial password <input type="password" name="password" autoComplete="new-password" required minLength={12} maxLength={128} /></label>
+      <button className="primary-button" disabled={saving}>Create user</button>
+    </form>}
+    {customers?.customers.length === 0 && <p>No matching users.</p>}
     {customers && <div className="table-scroll"><table>
-      <thead><tr><th>Email</th><th>Role</th><th>Virtual balance</th><th>Ledger</th><th>Access</th><th>Actions</th></tr></thead>
+      <thead><tr><th>ID</th><th>Email</th><th>Role</th><th>Virtual balance</th><th>Ledger</th><th>Access</th><th>Actions</th></tr></thead>
       <tbody>{customers.customers.map(item => <tr key={item.id}>
-        <td>{item.email}</td><td>{item.role}</td><td>{units(item.balance)}</td>
-        <td>{item.reconciled ? 'Matched' : 'Mismatch'}</td><td>{item.suspended ? 'Suspended' : 'Active'}</td>
-        <td>{item.role === 'user' && <button type="button" className="secondary-button" disabled={saving} onClick={() => setSelected(item)}>
-          {item.suspended ? 'Restore' : 'Suspend'}
-        </button>}</td>
+        <td>{item.id}</td><td>{item.email}</td><td>{item.role}</td><td>{units(item.balance)}</td>
+        <td>{item.reconciled ? 'Matched' : 'Mismatch'}</td><td>{item.deleted ? 'Deleted' : item.suspended ? 'Suspended' : 'Active'}</td>
+        <td><div className="admin-row-actions">
+          <button type="button" className="secondary-button" onClick={() => onHistory(item, 'transactions')}>Wallet</button>
+          <button type="button" className="secondary-button" onClick={() => onHistory(item, 'trades')}>Trades</button>
+          {item.role === 'user' && !item.deleted && (['credit', 'access', 'delete'] as const).map(action =>
+            <button key={action} type="button" className="secondary-button" disabled={saving} onClick={() => {
+              setCreating(false)
+              setSelected({ customer: item, action })
+            }}>
+              {action === 'credit' ? 'Add balance' : action === 'delete' ? 'Delete' : item.suspended ? 'Restore' : 'Suspend'}
+            </button>)}
+        </div></td>
       </tr>)}</tbody>
     </table></div>}
-    {selected && <form key={selected.id} onSubmit={event => void change(event)}>
-      <strong>{selected.suspended ? 'Restore' : 'Suspend'} {selected.email}</strong>
+    {selected && <form key={selected.customer.id + selected.action} onSubmit={event => void change(event)}>
+      <strong>{selected.action === 'credit' ? 'Credit' : selected.action === 'delete' ? 'Delete' : selected.customer.suspended ? 'Restore' : 'Suspend'} {selected.customer.email}</strong>
+      {selected.action === 'delete' && <p>Deletes access and keeps wallet and trade records.</p>}
+      {selected.action === 'credit' && <label>Virtual units <input name="amount" type="number" min="0.01" max="1000000" step="0.01" required /></label>}
       <label>Reason <input name="reason" required minLength={3} maxLength={300} /></label>
       <button className="secondary-button" disabled={saving}>Confirm</button>
       <button type="button" className="secondary-button" disabled={saving} onClick={() => setSelected(undefined)}>Cancel</button>

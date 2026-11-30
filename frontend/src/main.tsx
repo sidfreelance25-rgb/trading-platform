@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Activity, ArrowDownRight, ArrowUpRight, ChevronDown, CircleHelp, ChartCandlestick, History, ShieldCheck, Info, Settings, Clock3, Layers3, Wallet } from 'lucide-react'
-import { AdminPanel } from './AccountPanel'
-import { AccountSessions, AdminOperations } from './Operations'
+import { Activity, ArrowDownRight, ArrowUpRight, ChevronDown, CircleHelp, ChartCandlestick, History, ShieldCheck, Info, Settings, Layers3, Wallet } from 'lucide-react'
+import { AdminPage } from './AdminPage'
+import { AccountSessions } from './Operations'
 import { MarketChart } from './MarketChart'
 import { api, APIError, errorText, price, socket, units, type Account, type Instrument, type LedgerEntry, type Prediction } from './api'
 import { Landing, Brand, AuthPage, Profile, DemoButton } from './Pages'
 import './styles.css'
 import './workspace.css'
 
-const durations = [5, 10, 15, 30, 60]
+const minDuration = 5
+const maxDuration = 60
 
 function App() {
   const [markets, setMarkets] = useState<Instrument[]>([])
@@ -18,8 +19,8 @@ function App() {
   const [account, setAccount] = useState<Account>()
   const [predictions, setPredictions] = useState<Prediction[]>([])
   const [ledger, setLedger] = useState<LedgerEntry[]>([])
-  const [tab, setTab] = useState<'trade' | 'info' | 'positions' | 'wallet' | 'admin' | 'security'>('trade')
-  const [duration, setDuration] = useState(15)
+  const [tab, setTab] = useState<'trade' | 'info' | 'positions' | 'wallet' | 'security'>('trade')
+  const [duration, setDuration] = useState(minDuration)
   const [stake, setStake] = useState('25')
   const [live, setLive] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -208,11 +209,11 @@ function App() {
             ['positions', 'Trades', History],
             ['wallet', 'Wallet activity', Wallet],
             ['security', 'Security', ShieldCheck],
-            ['admin', 'Administration', Settings],
-          ] as const).filter(([key]) => key === 'admin' ? account?.role === 'admin' : key !== 'security' || account)
+          ] as const).filter(([key]) => key !== 'security' || account)
             .map(([key, label, Icon]) => <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>
               <Icon size={19}/><span>{label}</span>
             </button>)}
+          {account?.role === 'admin' && <a href="/admin"><Settings size={19}/><span>Administration</span></a>}
         </nav>
         <div className="terminal" hidden={tab !== 'trade'}>
           {market ? <MarketChart key={market.id} instrument={market} predictions={account ? predictions : []} onStatus={setLive} onClock={onClock} /> :
@@ -222,24 +223,27 @@ function App() {
           <section className="panel trade-panel" aria-labelledby="trade-title">
             <div className="trade-heading"><h2 id="trade-title">Order ticket</h2><span className="tag">Demo</span></div>
             <div className="ticket-pair">{market?.name || "—"}</div>
-            <label htmlFor="stake">Stake <span>Virtual units</span></label>
+            <label htmlFor="amount">Amount <span>Virtual units</span></label>
             <div className="stake-field">
-              <input id="stake" type="text" inputMode="decimal" value={stake} maxLength={8} onChange={event => setStake(event.target.value)} />
-              <button onClick={() => setStake(String(Math.min(1000, Math.max(1, (Number(stake) || 0) - 5))))} aria-label="Decrease stake">−</button>
-              <button onClick={() => setStake(String(Math.min(1000, Math.max(1, (Number(stake) || 0) + 5))))} aria-label="Increase stake">+</button>
+              <input id="amount" type="text" inputMode="decimal" value={stake} maxLength={8} onChange={event => setStake(event.target.value)} />
+              <button onClick={() => setStake(String(Math.min(1000, Math.max(1, (Number(stake) || 0) - 5))))} aria-label="Decrease amount">−</button>
+              <button onClick={() => setStake(String(Math.min(1000, Math.max(1, (Number(stake) || 0) + 5))))} aria-label="Increase amount">+</button>
             </div>
-            <fieldset><legend><Clock3 size={15} /> Duration</legend>
-              <div className="durations">{durations.map(value =>
-                <button type="button" key={value} aria-pressed={value === duration} onClick={() => setDuration(value)}>{value}s</button>
-              )}</div>
-            </fieldset>
+            <label htmlFor="duration">Duration <span>Seconds</span></label>
+            <div className="stake-field duration-field">
+              <input id="duration" value={duration} readOnly />
+              <button type="button" disabled={duration === minDuration} onClick={() => setDuration(value => Math.max(minDuration, value - 1))}
+                aria-label="Decrease duration">−</button>
+              <button type="button" disabled={duration === maxDuration} onClick={() => setDuration(value => Math.min(maxDuration, value + 1))}
+                aria-label="Increase duration">+</button>
+            </div>
             <div className="quote"><span>Potential profit</span><strong className="positive">+{units(possibleProfit)}</strong></div>
             <div className="quote fee"><span>Payout rate</span><span>{market ? (market.payoutBps / 100) + '%' : '—'}</span></div>
             <button className="direction up" disabled={!canSubmit} onClick={() => void place('UP')}><ArrowUpRight size={20} /> Buy</button>
             <button className="direction down" disabled={!canSubmit} onClick={() => void place('DOWN')}><ArrowDownRight size={20} /> Sell</button>
             <div className="trade-help" role="status"><CircleHelp size={15} />
               <span>{busy ? 'Submitting prediction…' : !market?.enabled ? 'This market is unavailable.' : !live ? 'Waiting for live prices.' :
-                !validStake ? 'Enter a stake between 1 and 1,000 units.' : account && account.balance < minor ? 'Insufficient virtual balance.' :
+                !validStake ? 'Enter an amount between 1 and 1,000 units.' : account && account.balance < minor ? 'Insufficient virtual balance.' :
                 !account ? 'Create a demo account to place a prediction.' : 'Your prediction uses the server price when accepted.'}</span>
             </div>
             {message && <p className={message.error ? 'negative notice' : 'positive notice'} role={message.error ? 'alert' : 'status'}>{message.text}</p>}
@@ -248,11 +252,11 @@ function App() {
 
         {accountError && <p role="alert" className="negative">{accountError}</p>}
         <section className="panel history-panel" hidden={tab === 'trade'}>
-          <h2>{{trade: '', info: 'Pair information', positions: 'Trades', wallet: 'Wallet activity', security: 'Security', admin: 'Administration'}[tab]}</h2>
+          <h2>{{trade: '', info: 'Pair information', positions: 'Trades', wallet: 'Wallet activity', security: 'Security'}[tab]}</h2>
           {tab === 'info' ? <div className="pair-detail"><h3>{market?.name || 'Loading market…'}</h3>
             <p>Synthetic OTC prices update every second. Buy predicts a higher expiry price and Sell predicts a lower one.</p>
             <p>Payout rate · {market ? market.payoutBps / 100 + '%' : '—'}</p>
-            <p>Available expiries · {durations.map(value => value + 's').join(' / ')}</p>
+            <p>Available expiries · {minDuration}–{maxDuration} seconds</p>
           </div> : !account ? <div className="empty-state"><Activity size={23} /><p>Sign in to view your demo account activity.</p></div> :
             tab === 'positions' ? <Positions predictions={predictions} offset={offset} /> :
             tab === 'wallet' ? <>
@@ -263,13 +267,7 @@ function App() {
               </div>
               <WalletHistory ledger={ledger} />
             </> :
-            tab === 'security' ? <AccountSessions /> :
-            account.role === 'admin' && <>
-              <AdminOperations />
-              <AdminPanel markets={markets} onChange={updated =>
-                setMarkets(previous => previous.map(item => item.id === updated.id ? updated : item))
-              } />
-            </>}
+            tab === 'security' && <AccountSessions />}
         </section>
 
       </main>
@@ -289,11 +287,11 @@ function Positions({ predictions, offset }: { predictions: Prediction[]; offset:
   }, [hasOpen, offset])
   if (!predictions.length) return <div className="empty-state"><Activity size={23} /><p>Your predictions will appear here.</p></div>
   return <div className="table-scroll"><table>
-    <thead><tr><th>Market</th><th>Direction</th><th>Stake</th><th>Entry</th><th>Exit</th><th>Status</th><th>Credit</th></tr></thead>
+    <thead><tr><th>Market</th><th>Direction</th><th>Amount</th><th>Entry</th><th>Exit</th><th>Status</th><th>Credit</th></tr></thead>
     <tbody>{predictions.map(item => {
       const seconds = Math.max(0, Math.ceil((Date.parse(item.expiresAt) - clock) / 1000))
       return <tr key={item.id}>
-        <td>{item.instrument}</td><td className={item.direction === 'UP' ? 'positive' : 'negative'}>{item.direction === 'UP' ? 'Higher' : 'Lower'}</td>
+        <td>{item.instrument}</td><td className={item.direction === 'UP' ? 'positive' : 'negative'}>{item.direction === 'UP' ? 'Buy' : 'Sell'}</td>
         <td>{units(item.stake)}</td><td>{price(item.entry, item.instrument)}</td><td>{item.exit === null ? '—' : price(item.exit, item.instrument)}</td>
         <td><span className={'outcome ' + item.outcome.toLowerCase()}>{item.outcome === 'OPEN' ? (seconds ? seconds + 's left' : 'Settling') :
           { WIN: 'Won', LOSS: 'Lost', REFUND: 'Refunded' }[item.outcome]}</span></td>
@@ -305,7 +303,7 @@ function Positions({ predictions, offset }: { predictions: Prediction[]; offset:
 
 function WalletHistory({ ledger }: { ledger: LedgerEntry[] }) {
   if (!ledger.length) return <div className="empty-state"><Wallet size={22} /><p>No wallet entries yet.</p></div>
-  const labels: Record<string, string> = { OPENING: 'Opening balance', STAKE: 'Prediction stake', WIN: 'Win credit', LOSS: 'Loss settled', REFUND: 'Stake refunded', RESET: 'Demo balance reset' }
+  const labels: Record<string, string> = { OPENING: 'Opening balance', STAKE: 'Trade amount', ADMIN_CREDIT: 'Admin wallet credit', WIN: 'Win credit', LOSS: 'Loss settled', REFUND: 'Amount refunded', RESET: 'Demo balance reset' }
   return <div className="table-scroll"><table>
     <thead><tr><th>Event</th><th>Amount</th><th>Balance after entry</th><th>Time</th></tr></thead>
     <tbody>{ledger.map(entry => <tr key={entry.version}><td>{labels[entry.kind] || entry.kind}</td>
@@ -321,6 +319,7 @@ const pages: Record<string, [string, React.ReactNode]> = {
   '/login': ['Sign in', <AuthPage register={false}/>],
   '/register': ['Create account', <AuthPage register/>],
   '/profile': ['My profile', <Profile/>],
+  '/admin': ['Administration', <AdminPage/>],
 }
 const [title,page] = pages[path] ?? ['Page unavailable', <a href="/">Return home</a>]
 document.title = title + ' · SimMarket'

@@ -63,12 +63,20 @@ func (s *Service) register(w http.ResponseWriter, r *http.Request) error {
 	if err := readJSON(w, r, &input); err != nil {
 		return err
 	}
+	email, err := validateCredentials(input)
+	if err != nil {
+		return err
+	}
+	return s.openAccount(w, r, email, input.Password)
+}
+
+func validateCredentials(input credentials) (string, error) {
 	email := strings.ToLower(strings.TrimSpace(input.Email))
 	address, err := mail.ParseAddress(email)
 	if strings.HasSuffix(email, "@guest.invalid") || err != nil || address.Address != email || len(email) > 254 || len(input.Password) < 12 || len(input.Password) > 128 {
-		return problem(400, "Enter a valid email address and a password of 12–128 characters.")
+		return "", problem(400, "Enter a valid email address and a password of 12–128 characters.")
 	}
-	return s.openAccount(w, r, email, input.Password)
+	return email, nil
 }
 
 func (s *Service) demo(w http.ResponseWriter, r *http.Request) error {
@@ -89,30 +97,14 @@ func (s *Service) openAccount(w http.ResponseWriter, r *http.Request, email, pas
 		return problem(429, "Too many authentication requests. Try again shortly.")
 	}
 	defer func() { <-s.authSlots }()
-	salt := make([]byte, 16)
-	if _, err := rand.Read(salt); err != nil {
-		return err
-	}
-	hash := base64.RawStdEncoding.EncodeToString(append(salt, passwordKey(password, salt)...))
 	ctx := r.Context()
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	var user account
-	err = tx.QueryRow(ctx, `INSERT INTO simulator.accounts (email, password_hash, balance)
-		VALUES ($1,$2,$3) RETURNING id,email,role,balance,version`, email, hash, openingBalance).
-		Scan(&user.ID, &user.Email, &user.Role, &user.Balance, &user.Version)
+	user, err := insertAccount(ctx, tx, email, password)
 	if err != nil {
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			return problem(409, "An account already exists for that address.")
-		}
-		return err
-	}
-	if _, err := tx.Exec(ctx, `INSERT INTO simulator.ledger (account_id,version,kind,delta,balance)
-		VALUES ($1,1,'OPENING',$2,$2)`, user.ID, openingBalance); err != nil {
 		return err
 	}
 	cookie, err := s.createSession(ctx, tx, user.ID)
@@ -125,6 +117,30 @@ func (s *Service) openAccount(w http.ResponseWriter, r *http.Request, email, pas
 	http.SetCookie(w, cookie)
 	writeJSON(w, 201, user)
 	return nil
+}
+
+func insertAccount(ctx context.Context, tx pgx.Tx, email, password string) (account, error) {
+	salt := make([]byte, 16)
+	if _, err := rand.Read(salt); err != nil {
+		return account{}, err
+	}
+	hash := base64.RawStdEncoding.EncodeToString(append(salt, passwordKey(password, salt)...))
+	var user account
+	err := tx.QueryRow(ctx, `INSERT INTO simulator.accounts (email, password_hash, balance)
+		VALUES ($1,$2,$3) RETURNING id,email,role,balance,version`, email, hash, openingBalance).
+		Scan(&user.ID, &user.Email, &user.Role, &user.Balance, &user.Version)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return account{}, problem(409, "An account already exists for that address.")
+		}
+		return account{}, err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO simulator.ledger (account_id,version,kind,delta,balance)
+		VALUES ($1,1,'OPENING',$2,$2)`, user.ID, openingBalance); err != nil {
+		return account{}, err
+	}
+	return user, nil
 }
 
 func (s *Service) login(w http.ResponseWriter, r *http.Request) error {
@@ -143,17 +159,13 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) error {
 	var user account
 	var hash string
 	err := s.db.QueryRow(ctx, `SELECT id,email,role,balance,version,password_hash
-		FROM simulator.accounts WHERE email=$1`, strings.ToLower(strings.TrimSpace(input.Email))).
+		FROM simulator.accounts WHERE email=$1 AND deleted_at IS NULL`, strings.ToLower(strings.TrimSpace(input.Email))).
 		Scan(&user.ID, &user.Email, &user.Role, &user.Balance, &user.Version, &hash)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	saved, _ := base64.RawStdEncoding.DecodeString(hash)
-	if len(saved) != 48 {
-		saved = make([]byte, 48)
-	}
-	match := subtle.ConstantTimeCompare(passwordKey(input.Password, saved[:16]), saved[16:])
-	if err != nil || match != 1 {
+	matches := matchesPassword(input.Password, hash)
+	if err != nil || !matches {
 		return problem(401, "Email or password is incorrect.")
 	}
 	cookie, err := s.createSession(ctx, s.db, user.ID)
@@ -162,6 +174,74 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) error {
 	}
 	http.SetCookie(w, cookie)
 	writeJSON(w, 200, user)
+	return nil
+}
+
+func matchesPassword(password, hash string) bool {
+	saved, _ := base64.RawStdEncoding.DecodeString(hash)
+	if len(saved) != 48 {
+		saved = make([]byte, 48)
+	}
+	return subtle.ConstantTimeCompare(passwordKey(password, saved[:16]), saved[16:]) == 1
+}
+
+func (s *Service) closeOwnAccount(w http.ResponseWriter, r *http.Request) error {
+	user, err := s.identity(r)
+	if err != nil {
+		return err
+	}
+	if user.Role != "user" || strings.HasSuffix(user.Email, "@guest.invalid") {
+		return problem(403, "Only registered customer accounts can be deleted here.")
+	}
+	var input struct {
+		Password string `json:"password"`
+	}
+	if err := readJSON(w, r, &input); err != nil {
+		return err
+	}
+	if input.Password == "" || len(input.Password) > 128 {
+		return problem(400, "Enter your current password.")
+	}
+	if !s.acquireAuth() {
+		return problem(429, "Too many authentication requests. Try again shortly.")
+	}
+	defer func() { <-s.authSlots }()
+	ctx := r.Context()
+	var hash string
+	if err := s.db.QueryRow(ctx, "SELECT password_hash FROM simulator.accounts WHERE id=$1", user.ID).Scan(&hash); err != nil {
+		return err
+	}
+	if !matchesPassword(input.Password, hash) {
+		return problem(403, "Password is incorrect.")
+	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var id int64
+	err = tx.QueryRow(ctx, `SELECT id FROM simulator.accounts
+		WHERE id=$1 AND role='user' AND NOT suspended AND password_hash=$2 FOR UPDATE`, user.ID, hash).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return problem(409, "Account access has changed.")
+	}
+	if err != nil {
+		return err
+	}
+	if err := archiveCustomer(ctx, tx, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO simulator.admin_actions(actor_id,account_id,action,reason)
+		VALUES ($1,$1,'DELETE','Deleted by account owner')`, id); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	cookie := s.cookie("")
+	cookie.MaxAge = -1
+	http.SetCookie(w, cookie)
+	w.WriteHeader(204)
 	return nil
 }
 

@@ -47,7 +47,8 @@ func run() error {
 	sim := simulator.New(pool, os.Getenv("SECURE_COOKIES") == "1")
 	router := routes(func(ctx context.Context) error {
 		var ready bool
-		err := pool.QueryRow(ctx, `SELECT to_regclass('simulator.customer_audit') IS NOT NULL AND (
+		err := pool.QueryRow(ctx, `SELECT to_regclass('simulator.admin_actions') IS NOT NULL
+			AND to_regclass('simulator.accounts_current_email_key') IS NOT NULL AND (
 			SELECT count(*) FROM simulator.instrument_policies
 			WHERE instrument IN ('EURUSD-OTC', 'GBPUSD-OTC', 'USDJPY-OTC', 'AUDUSD-OTC', 'USDCAD-OTC', 'USDCHF-OTC', 'NZDUSD-OTC', 'EURJPY-OTC', 'EURGBP-OTC')
 		) = 9`).Scan(&ready)
@@ -64,7 +65,7 @@ func run() error {
 		site := http.FileServer(http.Dir(dir))
 		router.Get("/*", func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
-			case "/trade", "/login", "/register", "/profile":
+			case "/trade", "/login", "/register", "/profile", "/admin":
 				r.URL.Path = "/"
 			}
 			if r.URL.Path != "/" && !strings.HasPrefix(r.URL.Path, "/assets/") {

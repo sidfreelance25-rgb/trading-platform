@@ -33,7 +33,7 @@ func run() error {
 		return errors.New("database connection failed")
 	}
 	defer db.Close(ctx)
-	tag, err := db.Exec(ctx, "UPDATE simulator.accounts SET role=$1,version=version+1 WHERE email=$2",
+	tag, err := db.Exec(ctx, "UPDATE simulator.accounts SET role=$1,version=version+1 WHERE email=$2 AND deleted_at IS NULL",
 		os.Args[2], strings.ToLower(strings.TrimSpace(os.Args[1])))
 	if err != nil {
 		return err

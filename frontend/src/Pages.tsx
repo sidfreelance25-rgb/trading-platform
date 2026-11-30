@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowRight, ArrowUpRight, ChartCandlestick, Eye, EyeOff, Fingerprint, PanelsTopLeft, ShieldCheck, Wallet } from 'lucide-react'
 import { api, APIError, errorText, price, units, type Account, type Candle, type Instrument } from './api'
 import { AccountSessions } from './Operations'
@@ -66,7 +66,8 @@ export function AuthPage({register}:{register:boolean}) {
     setBusy(true); setError('')
     try {
       await api('/auth/'+(register?'register':'login'),{method:'POST',body:JSON.stringify({email:fields.get('email'),password:fields.get('password')})})
-      location.assign('/trade')
+      const admin = !register && new URLSearchParams(location.search).get('next') === 'admin'
+      location.assign(admin ? '/admin' : '/trade')
     } catch(failure){setError(errorText(failure));setBusy(false)}
   }
   return <><Header/><main className="auth-layout"><aside className="auth-aside"><div className="eyebrow"><i/> Practice workspace</div><h2>Your markets.<br/><em>Your terminal.</em></h2><p>Keep your predictions, wallet history, and active sessions together in one account.</p><MarketPreview/></aside>
@@ -86,7 +87,51 @@ export function Profile() {
   return <><header className="site-head"><Brand/><a className="secondary-button" href="/trade"><PanelsTopLeft size={15}/> Trading terminal</a></header>
     <main className="profile"><div className="eyebrow"><Fingerprint size={17}/> Account workspace</div><h1>My profile</h1>{error && <p role="alert">{error}</p>}{account ? <>
     <div className="profile-cards"><section><ShieldCheck/><h2>Account details</h2><strong>{guest?'Guest trader':account.email}</strong><p>{guest?'This practice account is tied to your browser session.':account.role==='admin'?'Administrator':'Registered trader'}</p>
-    {guest && <a className="quiet-link" href="/register">Create a separate account <ArrowUpRight size={15}/></a>}</section>
+    {guest && <div className="guest-account-actions">
+      <a className="secondary-button" href="/login">Sign in</a>
+      <a className="primary-button" href="/register">Sign up <ArrowUpRight size={15}/></a>
+    </div>}</section>
     <section><Wallet/><h2>Demo balance</h2><strong>{units(account.balance)}</strong><p>Virtual units</p></section></div><AccountSessions/>
+    {!guest && account.role === 'user' && <CloseAccount />}
+    {account.role === 'admin' && <a className="secondary-button logout" href="/admin">Administration</a>}
     <button className="secondary-button logout" onClick={async()=>{try{await api('/auth/logout',{method:'POST',body:'{}'});location.assign('/')}catch(e){setError(errorText(e))}}}>Sign out</button></> : !error && <p>Loading account…</p>}</main></>
+}
+
+function CloseAccount() {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function close(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const password = new FormData(event.currentTarget).get('password')
+    setBusy(true)
+    setError('')
+    try {
+      await api('/me', { method: 'DELETE', body: JSON.stringify({ password }) })
+      location.replace('/')
+    } catch (failure) {
+      setError(errorText(failure))
+      setBusy(false)
+    }
+  }
+
+  return <section className="close-account">
+    <button className="secondary-button negative" onClick={() => dialog.current?.showModal()}>Delete my account</button>
+    <dialog ref={dialog} className="form-card" aria-labelledby="delete-account-heading" onCancel={event => {
+      if (busy) event.preventDefault()
+    }} onClose={() => {
+      dialog.current?.querySelector('form')?.reset()
+      setError('')
+    }}>
+      <h2 id="delete-account-heading">Delete my account</h2>
+      <p>This permanently closes your account and signs you out on all devices. Staff can still see your wallet and trade history.</p>
+      <form onSubmit={close}>
+        <label>Current password <input name="password" type="password" autoComplete="current-password" required maxLength={128} /></label>
+        {error && <p className="negative" role="alert">{error}</p>}
+        <button className="primary-button" disabled={busy}>Confirm deletion</button>
+        <button type="button" className="secondary-button" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button>
+      </form>
+    </dialog>
+  </section>
 }

@@ -126,7 +126,7 @@ em{color:var(--teal);font-style:normal}
   grid-area: rail; display: flex; flex-direction: column; gap: 5px;
   border-right: 1px solid var(--border); padding-right: 7px; overflow: auto;
 }
-.desk-rail button {
+.desk-rail :is(button,a) {
   display: grid; place-items: center; gap: 4px; padding: 9px 2px;
   background: transparent; border: 0; border-radius: 8px; color: var(--muted);
   font-size: .7rem; white-space: normal;
@@ -140,7 +140,6 @@ em{color:var(--teal);font-style:normal}
 .trade-screen [hidden] {display:none}
 .trade-screen .chart-panel {min-height:0;grid-template-rows:auto minmax(0,1fr) auto}
 .trade-screen .trade-panel {align-self:stretch;min-height:0;overflow:auto;gap:9px;padding:13px}
-.trade-screen .durations {grid-template-columns:repeat(5,minmax(0,1fr))}
 .trade-screen .history-panel {margin:0;overflow:auto;padding:16px}
 .trade-screen .history-panel>h2 {margin-bottom:16px}
 .pair-detail {max-width:46ch;display:grid;gap:12px}
@@ -149,15 +148,14 @@ em{color:var(--teal);font-style:normal}
   .trade-screen .desk {grid-template:"heading" auto "work" minmax(0,1fr) "rail" auto / minmax(0,1fr);padding:4px;gap:4px}
   .trade-screen .terminal {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:4px}
   .desk-rail {flex-direction:row;border:0;padding:0;border-top:1px solid var(--border)}
-  .desk-rail button {flex:1;padding:3px;gap:2px}
+  .desk-rail :is(button,a) {flex:1;padding:3px;gap:2px}
   .trade-screen .trade-panel {display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;padding:7px;max-height:39dvh}
   .trade-panel .trade-heading,.trade-panel .ticket-pair,.trade-panel .quote.fee {display:none}
   .trade-panel label {grid-column:1;grid-row:1}
-  .trade-panel fieldset {grid-column:2;grid-row:1 / 3;margin:0}
-  .trade-panel legend {margin:0 0 3px}
+  .trade-panel label[for="duration"] {grid-column:2}
   .trade-panel .stake-field {grid-column:1;grid-row:2}
   .trade-panel .quote,.trade-panel .trade-help,.trade-panel .notice {grid-column:1/-1}
-  .trade-panel .durations button {padding:2px;font-size:.74rem}
+  .trade-panel .stake-field.duration-field {grid-column:2}
   .trade-screen .workspace-heading h1 {font-size:.98rem}
   .trade-screen .chart-top {padding:3px 8px}
   .trade-screen .chart-top>div:first-child {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
@@ -189,7 +187,70 @@ em{color:var(--teal);font-style:normal}
   .trade-screen .trade-panel {display:grid;grid-template-columns:1fr 1fr;align-content:start;gap:5px 8px;padding:8px}
   .trade-screen .trade-heading,.trade-screen .ticket-pair,.trade-screen .trade-panel .fee {display:none}
   .trade-screen .trade-panel label {grid-column:1/-1}
-  .trade-screen .stake-field,.trade-screen .trade-panel fieldset,.trade-screen .trade-panel .quote,.trade-screen .trade-help,.trade-screen .notice {grid-column:1/-1}
-  .trade-screen .trade-panel fieldset,.trade-screen .trade-panel legend {margin:0}
+  .trade-screen .stake-field,.trade-screen .trade-panel .quote,.trade-screen .trade-help,.trade-screen .notice {grid-column:1/-1}
   .trade-screen .trade-panel .direction {min-height:36px}
+}
+
+.guest-account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.guest-account-actions a {
+  min-height: 44px;
+}
+
+.staff-console {
+  display: grid;
+  gap: 16px;
+}
+.staff-console .admin-panel {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.staff-console form label {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.staff-console input,
+.staff-console select {
+  min-height: 36px;
+  max-width: 100%;
+  padding: 6px 8px;
+  color: inherit;
+  background: #0b121a;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.admin-row-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.deleted-account-badge {
+  display: table;
+  margin-top: 4px;
+  border-radius: 4px;
+  padding: 2px 6px;
+  background: #4c222a;
+  color: #ffc0c5;
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+
+.close-account {
+  margin-top: 16px;
+}
+
+.close-account dialog {
+  width: min(420px, calc(100% - 32px));
+  color: inherit;
+}
+
+.close-account dialog::backdrop {
+  background: #0009;
 }

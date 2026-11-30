@@ -106,6 +106,7 @@ type customer struct {
 	Role       string `json:"role"`
 	Balance    int64  `json:"balance"`
 	Suspended  bool   `json:"suspended"`
+	Deleted    bool   `json:"deleted"`
 	Reconciled bool   `json:"reconciled"`
 }
 
@@ -120,9 +121,18 @@ func (s *Service) customers(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	rows, err := s.db.Query(r.Context(), `SELECT a.id,a.email,a.role,a.balance,a.suspended,
+	query := r.URL.Query()
+	search := strings.TrimSpace(query.Get("q"))
+	status := query.Get("status")
+	if len(search) > 254 || (status != "" && status != "active" && status != "suspended" && status != "deleted") {
+		return problem(400, "Invalid search or account status.")
+	}
+	rows, err := s.db.Query(r.Context(), `SELECT a.id,a.email,a.role,a.balance,a.suspended,a.deleted_at IS NOT NULL,
 		a.balance=(SELECT COALESCE(sum(l.delta),0) FROM simulator.ledger l WHERE l.account_id=a.id)
-		FROM simulator.accounts a WHERE a.id>$1 ORDER BY a.id LIMIT 26`, after)
+		FROM simulator.accounts a WHERE a.id>$1
+		AND ($2='' OR strpos(a.email,lower($2))>0 OR a.id::text=$2)
+		AND ($3='' OR $3='active' AND NOT a.suspended OR $3='suspended' AND a.suspended AND a.deleted_at IS NULL OR $3='deleted' AND a.deleted_at IS NOT NULL)
+		ORDER BY a.id LIMIT 26`, after, search, status)
 	if err != nil {
 		return err
 	}
@@ -166,8 +176,8 @@ func (s *Service) changeRestriction(w http.ResponseWriter, r *http.Request) erro
 	}
 	defer tx.Rollback(ctx)
 	var role string
-	var suspended bool
-	err = tx.QueryRow(ctx, "SELECT role,suspended FROM simulator.accounts WHERE id=$1 FOR UPDATE", id).Scan(&role, &suspended)
+	var suspended, deleted bool
+	err = tx.QueryRow(ctx, "SELECT role,suspended,deleted_at IS NOT NULL FROM simulator.accounts WHERE id=$1 FOR UPDATE", id).Scan(&role, &suspended, &deleted)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return problem(404, "Customer not found.")
 	}
@@ -176,6 +186,9 @@ func (s *Service) changeRestriction(w http.ResponseWriter, r *http.Request) erro
 	}
 	if role != "user" {
 		return problem(409, "Staff accounts are managed separately.")
+	}
+	if deleted {
+		return problem(409, "This customer was deleted.")
 	}
 	if suspended != *input.Suspended {
 		if _, err := tx.Exec(ctx, "UPDATE simulator.accounts SET suspended=$2 WHERE id=$1", id, *input.Suspended); err != nil {

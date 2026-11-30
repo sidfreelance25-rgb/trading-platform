@@ -6,6 +6,13 @@ import { api, units, price, pricePrecision, socket, type Candle, type MarketTick
 type ChartStyle = 'candle' | 'line' | 'area' | 'bar'
 
 type History = { candles: Candle[]; sequence: number }
+type ChartResult = { trade: Prediction; hideAt: number }
+const resultDisplayMs = 4000
+
+function resultLabel(trade: Prediction) {
+  const net = trade.credit - trade.stake
+  return net === 0 ? 'Refund' : (net > 0 ? '+' : '') + units(net)
+}
 
 const plot = (item: Candle) => ({
   time: item.time as UTCTimestamp,
@@ -32,6 +39,29 @@ export function MarketChart({ instrument, predictions, onStatus, onClock }: {
   const [status, setStatus] = useState('Connecting')
   const [loading, setLoading] = useState(false)
   const [historyError, setHistoryError] = useState('')
+  const openTradeIds = useRef(new Set<number>())
+  const [results, setResults] = useState<ChartResult[]>([])
+
+  useEffect(() => {
+    const marketTrades = predictions.filter(trade => trade.instrument === instrument.id)
+    const settledTrades = marketTrades.filter(trade => trade.outcome !== 'OPEN' && openTradeIds.current.has(trade.id))
+    openTradeIds.current = new Set(marketTrades.filter(trade => trade.outcome === 'OPEN').map(trade => trade.id))
+    if (!marketTrades.length) {
+      setResults(current => current.length ? [] : current)
+    } else if (settledTrades.length) {
+      const hideAt = Date.now() + resultDisplayMs
+      setResults(current => [...current, ...settledTrades.map(trade => ({ trade, hideAt }))])
+    }
+  }, [instrument.id, predictions])
+
+  useEffect(() => {
+    if (!results.length) return
+    const nextExpiry = Math.min(...results.map(result => result.hideAt))
+    const timer = window.setTimeout(() => {
+      setResults(current => current.filter(result => result.hideAt > Date.now()))
+    }, Math.max(1, nextExpiry - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [results])
 
   useEffect(() => {
     if (!host.current) return
@@ -194,25 +224,26 @@ export function MarketChart({ instrument, predictions, onStatus, onClock }: {
     const series = collection[view]
     const bucket = (second: number) => (Math.floor(second / interval) * interval) as UTCTimestamp
     const points: SeriesMarker<UTCTimestamp>[] = []
-    for (const trade of predictions.filter(item => item.instrument === instrument.id).slice(0, 20)) {
+    const openTrades = predictions.filter(item => item.instrument === instrument.id && item.outcome === 'OPEN')
+    for (const trade of openTrades.slice(0, 20)) {
       const buy = trade.direction === 'UP'
       points.push({
         time: bucket(trade.entrySecond), price: trade.entry / 100000, position: buy ? 'atPriceBottom' : 'atPriceTop',
         color: buy ? '#70e5ba' : '#ffa9ad', shape: buy ? 'arrowUp' : 'arrowDown',
         text: (buy ? 'Buy ' : 'Sell ') + units(trade.stake),
       })
-      if (trade.exit !== null && trade.exitSecond !== null && trade.outcome !== 'OPEN') {
-        const net = trade.credit - trade.stake
-        points.push({
-          time: bucket(trade.exitSecond), price: trade.exit / 100000, position: 'atPriceMiddle',
-          color: net > 0 ? '#bdec85' : net < 0 ? '#ffa9ad' : '#c3cbd1', shape: 'circle',
-          text: net === 0 ? 'Refund' : (net > 0 ? '+' : '') + units(net),
-        })
-      }
     }
-    const markers = createSeriesMarkers(series, points.sort((a,b) => a.time - b.time))
-    const lines = predictions.filter(item => item.instrument === instrument.id && item.outcome === 'OPEN')
-      .slice(0, 5).map(item => series.createPriceLine({
+    for (const { trade } of results) {
+      if (trade.exit === null || trade.exitSecond === null) continue
+      const net = trade.credit - trade.stake
+      points.push({
+        time: bucket(trade.exitSecond), price: trade.exit / 100000, position: 'atPriceMiddle',
+        color: net > 0 ? '#bdec85' : net < 0 ? '#ffa9ad' : '#c3cbd1', shape: 'circle',
+        text: resultLabel(trade),
+      })
+    }
+    const markers = createSeriesMarkers(series, points.sort((a, b) => a.time - b.time))
+    const lines = openTrades      .slice(0, 5).map(item => series.createPriceLine({
         price: item.entry / 100000,
         color: item.direction === 'UP' ? '#31d6aa' : '#f47785',
         lineWidth: 1,
@@ -226,7 +257,7 @@ export function MarketChart({ instrument, predictions, onStatus, onClock }: {
         lines.forEach(line => series.removePriceLine(line))
       }
     }
-  }, [instrument.id, interval, predictions, view])
+  }, [instrument.id, interval, predictions, results, view])
 
   const rising = last === undefined || open === undefined || last >= open
   return (
@@ -250,6 +281,9 @@ export function MarketChart({ instrument, predictions, onStatus, onClock }: {
         </div>
       </div>
       <div className="chart-canvas" ref={host} />
+      <div className="sr-only" role="status">
+        {results.map(({ trade }) => <span key={trade.id}>Trade #{trade.id} result {resultLabel(trade)}</span>)}
+      </div>
       <div className="chart-foot">
         <div className="chart-options">
           <label><span className="sr-only">Candle interval</span>

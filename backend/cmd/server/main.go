@@ -65,7 +65,7 @@ func run() error {
 		site := http.FileServer(http.Dir(dir))
 		router.Get("/*", func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
-			case "/trade", "/login", "/register", "/profile", "/admin":
+			case "/trade", "/login", "/register", "/profile", "/admin", "/wallet/deposit", "/wallet/withdraw":
 				r.URL.Path = "/"
 			}
 			if r.URL.Path != "/" && !strings.HasPrefix(r.URL.Path, "/assets/") {

@@ -139,7 +139,7 @@ em{color:var(--teal);font-style:normal}
 .trade-screen .terminal {grid-template-columns:minmax(0,1fr) clamp(235px,21vw,320px);gap:8px}
 .trade-screen [hidden] {display:none}
 .trade-screen .chart-panel {min-height:0;grid-template-rows:auto minmax(0,1fr) auto}
-.trade-screen .trade-panel {align-self:stretch;min-height:0;overflow:auto;gap:9px;padding:13px}
+.trade-screen .trade-panel {align-self:stretch;min-height:0;overflow:auto;gap:6px;padding:10px}
 .trade-screen .history-panel {margin:0;overflow:auto;padding:16px}
 .trade-screen .history-panel>h2 {margin-bottom:16px}
 .pair-detail {max-width:46ch;display:grid;gap:12px}
@@ -154,7 +154,7 @@ em{color:var(--teal);font-style:normal}
   .trade-panel label {grid-column:1;grid-row:1}
   .trade-panel label[for="duration"] {grid-column:2}
   .trade-panel .stake-field {grid-column:1;grid-row:2}
-  .trade-panel .quote,.trade-panel .trade-help,.trade-panel .notice {grid-column:1/-1}
+  .trade-panel .quote,.trade-panel .trade-help,.trade-panel .notice,.trade-directions,.recent-trades {grid-column:1/-1}
   .trade-panel .stake-field.duration-field {grid-column:2}
   .trade-screen .workspace-heading h1 {font-size:.98rem}
   .trade-screen .chart-top {padding:3px 8px}
@@ -186,8 +186,11 @@ em{color:var(--teal);font-style:normal}
   .trade-screen .terminal {grid-template-columns:minmax(0,1fr) 265px}
   .trade-screen .trade-panel {display:grid;grid-template-columns:1fr 1fr;align-content:start;gap:5px 8px;padding:8px}
   .trade-screen .trade-heading,.trade-screen .ticket-pair,.trade-screen .trade-panel .fee {display:none}
-  .trade-screen .trade-panel label {grid-column:1/-1}
-  .trade-screen .stake-field,.trade-screen .trade-panel .quote,.trade-screen .trade-help,.trade-screen .notice {grid-column:1/-1}
+  .trade-screen .trade-panel label {grid-column:1;grid-row:1}
+  .trade-screen .trade-panel label[for="duration"] {grid-column:2}
+  .trade-screen .stake-field {grid-column:1;grid-row:2}
+  .trade-screen .stake-field.duration-field {grid-column:2}
+  .trade-screen .trade-panel .quote,.trade-screen .trade-help,.trade-screen .notice,.trade-directions,.recent-trades {grid-column:1/-1}
   .trade-screen .trade-panel .direction {min-height:36px}
 }
 
@@ -253,4 +256,53 @@ em{color:var(--teal);font-style:normal}
 
 .close-account dialog::backdrop {
   background: #0009;
+}
+
+.trade-screen .trade-panel .ticket-pair {
+  font-size: .83rem;
+  letter-spacing: 0;
+}
+.trade-panel .stake-field input { padding-block: 7px; }
+.trade-panel .quote.fee { margin-bottom: 0; }
+.trade-directions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.recent-trades {
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  min-width: 0;
+}
+.recent-trades header,
+.recent-trades li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.recent-trades h3 { font-size: .8rem; }
+.recent-trades p { font-size: .75rem; }
+.recent-trades header button {
+  min-height: 33px;
+  padding: 3px 6px;
+  font-size: .73rem;
+}
+.recent-trades ul { list-style: none; padding: 0; margin: 0; }
+.recent-trades li {
+  padding: 5px 0;
+  border-top: 1px solid var(--border);
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
+}
+.recent-trades small { display: block; color: var(--muted); }
+.recent-trades small.positive { color: var(--teal); }
+.recent-trades small.negative { color: var(--red); }
+.recent-trade-result { text-align: right; }
+.recent-trade-result .outcome { display: inline-block; }
+
+@media (max-width: 700px), (max-height: 520px) {
+  .trade-panel .stake-field button { width: 30px; }
+  .recent-trades header button { min-height: 44px; }
 }

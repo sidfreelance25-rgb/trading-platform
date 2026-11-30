@@ -66,8 +66,9 @@ export function AuthPage({register}:{register:boolean}) {
     setBusy(true); setError('')
     try {
       await api('/auth/'+(register?'register':'login'),{method:'POST',body:JSON.stringify({email:fields.get('email'),password:fields.get('password')})})
-      const admin = !register && new URLSearchParams(location.search).get('next') === 'admin'
-      location.assign(admin ? '/admin' : '/trade')
+      const next = new URLSearchParams(location.search).get('next')
+      const target = next === 'admin' ? '/admin' : next === 'deposit' ? '/wallet/deposit' : next === 'withdraw' ? '/wallet/withdraw' : '/trade'
+      location.assign(register ? '/trade' : target)
     } catch(failure){setError(errorText(failure));setBusy(false)}
   }
   return <><Header/><main className="auth-layout"><aside className="auth-aside"><div className="eyebrow"><i/> Practice workspace</div><h2>Your markets.<br/><em>Your terminal.</em></h2><p>Keep your predictions, wallet history, and active sessions together in one account.</p><MarketPreview/></aside>
@@ -92,6 +93,10 @@ export function Profile() {
       <a className="primary-button" href="/register">Sign up <ArrowUpRight size={15}/></a>
     </div>}</section>
     <section><Wallet/><h2>Demo balance</h2><strong>{units(account.balance)}</strong><p>Virtual units</p></section></div><AccountSessions/>
+    <nav className="profile-funding" aria-label="Wallet funding">
+      <a className="primary-button" href="/wallet/deposit">Deposit</a>
+      <a className="secondary-button" href="/wallet/withdraw">Withdrawal</a>
+    </nav>
     {!guest && account.role === 'user' && <CloseAccount />}
     {account.role === 'admin' && <a className="secondary-button logout" href="/admin">Administration</a>}
     <button className="secondary-button logout" onClick={async()=>{try{await api('/auth/logout',{method:'POST',body:'{}'});location.assign('/')}catch(e){setError(errorText(e))}}}>Sign out</button></> : !error && <p>Loading account…</p>}</main></>

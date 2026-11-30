@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Activity, ArrowDownRight, ArrowUpRight, ChevronDown, CircleHelp, ChartCandlestick, History, ShieldCheck, Info, Settings, Layers3, Wallet } from 'lucide-react'
 import { AdminPage } from './AdminPage'
+import { FundingPage } from './FundingPage'
 import { AccountSessions } from './Operations'
 import { MarketChart } from './MarketChart'
 import { api, APIError, errorText, price, socket, units, type Account, type Instrument, type LedgerEntry, type Prediction } from './api'
@@ -19,7 +20,7 @@ function App() {
   const [account, setAccount] = useState<Account>()
   const [predictions, setPredictions] = useState<Prediction[]>([])
   const [ledger, setLedger] = useState<LedgerEntry[]>([])
-  const [tab, setTab] = useState<'trade' | 'info' | 'positions' | 'wallet' | 'security'>('trade')
+  const [tab, setTab] = useState<'trade' | 'info' | 'positions' | 'wallet' | 'security'>(new URLSearchParams(location.search).get('section') === 'wallet' ? 'wallet' : 'trade')
   const [duration, setDuration] = useState(minDuration)
   const [stake, setStake] = useState('25')
   const [live, setLive] = useState(false)
@@ -183,6 +184,10 @@ function App() {
             <div className="balance"><Wallet size={17} /><span><small>Demo balance</small><strong>{units(account.balance)}</strong></span></div>
             <a className="secondary-button" href="/profile">My profile</a>
             <button className="secondary-button" disabled={busy} onClick={() => void signOut()}>Sign out</button>
+            <div className="funding-actions header-funding">
+              <a className="primary-button" href="/wallet/deposit">Deposit</a>
+              <a className="secondary-button" href="/wallet/withdraw">Withdrawal</a>
+            </div>
           </> : <>
             <button className="secondary-button" onClick={() => location.assign('/login')}>Sign in</button>
             <button className="primary-button" onClick={() => location.assign('/register')}>Create account</button><DemoButton/>
@@ -221,8 +226,10 @@ function App() {
               {marketError && <button className="secondary-button" onClick={() => void loadMarkets()}>Retry</button>}
             </section>}
           <section className="panel trade-panel" aria-labelledby="trade-title">
-            <div className="trade-heading"><h2 id="trade-title">Order ticket</h2><span className="tag">Demo</span></div>
-            <div className="ticket-pair">{market?.name || "—"}</div>
+            <div className="trade-heading">
+              <h2 id="trade-title">Order ticket</h2>
+              <span className="ticket-pair">{market?.name || '—'}</span>
+            </div>
             <label htmlFor="amount">Amount <span>Virtual units</span></label>
             <div className="stake-field">
               <input id="amount" type="text" inputMode="decimal" value={stake} maxLength={8} onChange={event => setStake(event.target.value)} />
@@ -239,12 +246,15 @@ function App() {
             </div>
             <div className="quote"><span>Potential profit</span><strong className="positive">+{units(possibleProfit)}</strong></div>
             <div className="quote fee"><span>Payout rate</span><span>{market ? (market.payoutBps / 100) + '%' : '—'}</span></div>
-            <button className="direction up" disabled={!canSubmit} onClick={() => void place('UP')}><ArrowUpRight size={20} /> Buy</button>
-            <button className="direction down" disabled={!canSubmit} onClick={() => void place('DOWN')}><ArrowDownRight size={20} /> Sell</button>
-            <div className="trade-help" role="status"><CircleHelp size={15} />
+            <div className="trade-directions">
+              <button className="direction up" disabled={!canSubmit} onClick={() => void place('UP')}><ArrowUpRight size={18} /> Buy</button>
+              <button className="direction down" disabled={!canSubmit} onClick={() => void place('DOWN')}><ArrowDownRight size={18} /> Sell</button>
+            </div>
+            {account && <RecentTrades predictions={predictions} onViewAll={() => setTab('positions')} />}
+            <div className="trade-help" role="status" hidden={canSubmit && Boolean(account)}><CircleHelp size={15} />
               <span>{busy ? 'Submitting prediction…' : !market?.enabled ? 'This market is unavailable.' : !live ? 'Waiting for live prices.' :
                 !validStake ? 'Enter an amount between 1 and 1,000 units.' : account && account.balance < minor ? 'Insufficient virtual balance.' :
-                !account ? 'Create a demo account to place a prediction.' : 'Your prediction uses the server price when accepted.'}</span>
+                !account ? 'Create a demo account to place a prediction.' : ''}</span>
             </div>
             {message && <p className={message.error ? 'negative notice' : 'positive notice'} role={message.error ? 'alert' : 'status'}>{message.text}</p>}
           </section>
@@ -261,6 +271,10 @@ function App() {
             tab === 'positions' ? <Positions predictions={predictions} offset={offset} /> :
             tab === 'wallet' ? <>
               <div className="wallet-actions">
+                <div className="funding-actions">
+                  <a className="primary-button" href="/wallet/deposit">Deposit</a>
+                  <a className="secondary-button" href="/wallet/withdraw">Withdrawal</a>
+                </div>
                 <button className="secondary-button" disabled={busy || openCount > 0 || account.balance === 1_000_000}
                   onClick={() => void resetWallet()}>Reset demo balance</button>
                 <small>Available once per hour after all predictions settle.</small>
@@ -273,6 +287,31 @@ function App() {
       </main>
     </div>
   )
+}
+
+const settledLabels = { WIN: 'Won', LOSS: 'Lost', REFUND: 'Refunded' }
+
+function RecentTrades({ predictions, onViewAll }: { predictions: Prediction[]; onViewAll: () => void }) {
+  return <section className="recent-trades" aria-labelledby="recent-trades-title">
+    <header>
+      <h3 id="recent-trades-title">Recent trades</h3>
+      {!!predictions.length && <button className="text-button" type="button" onClick={onViewAll}>View all</button>}
+    </header>
+    {predictions.length ? <ul>{predictions.slice(0, 3).map(trade => {
+      const net = trade.credit - trade.stake
+      return <li key={trade.id}>
+        <span><strong>{trade.instrument}</strong><small>{trade.direction === 'UP' ? 'Buy' : 'Sell'} · {units(trade.stake)}</small></span>
+        <span className="recent-trade-result">
+          <span className={'outcome ' + trade.outcome.toLowerCase()}>
+            {trade.outcome === 'OPEN' ? 'Open' : settledLabels[trade.outcome]}
+          </span>
+          {trade.outcome !== 'OPEN' && <small className={net > 0 ? 'positive' : net < 0 ? 'negative' : ''}>
+            {net > 0 ? '+' : ''}{units(net)}
+          </small>}
+        </span>
+      </li>
+    })}</ul> : <p>No trades yet.</p>}
+  </section>
 }
 
 function Positions({ predictions, offset }: { predictions: Prediction[]; offset: { current: number } }) {
@@ -294,7 +333,7 @@ function Positions({ predictions, offset }: { predictions: Prediction[]; offset:
         <td>{item.instrument}</td><td className={item.direction === 'UP' ? 'positive' : 'negative'}>{item.direction === 'UP' ? 'Buy' : 'Sell'}</td>
         <td>{units(item.stake)}</td><td>{price(item.entry, item.instrument)}</td><td>{item.exit === null ? '—' : price(item.exit, item.instrument)}</td>
         <td><span className={'outcome ' + item.outcome.toLowerCase()}>{item.outcome === 'OPEN' ? (seconds ? seconds + 's left' : 'Settling') :
-          { WIN: 'Won', LOSS: 'Lost', REFUND: 'Refunded' }[item.outcome]}</span></td>
+          settledLabels[item.outcome]}</span></td>
         <td>{item.outcome === 'OPEN' ? '—' : units(item.credit)}</td>
       </tr>
     })}</tbody>
@@ -320,6 +359,8 @@ const pages: Record<string, [string, React.ReactNode]> = {
   '/register': ['Create account', <AuthPage register/>],
   '/profile': ['My profile', <Profile/>],
   '/admin': ['Administration', <AdminPage/>],
+  '/wallet/deposit': ['Deposit', <FundingPage mode="deposit"/>],
+  '/wallet/withdraw': ['Withdrawal', <FundingPage mode="withdraw"/>],
 }
 const [title,page] = pages[path] ?? ['Page unavailable', <a href="/">Return home</a>]
 document.title = title + ' · SimMarket'

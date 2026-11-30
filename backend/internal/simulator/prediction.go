@@ -68,7 +68,7 @@ func (s *Service) placePrediction(w http.ResponseWriter, r *http.Request) error 
 	var key pgtype.UUID
 	keyErr := key.Scan(input.RequestKey)
 	if !exists || keyErr != nil || !key.Valid || (input.Direction != "UP" && input.Direction != "DOWN") ||
-		input.Stake < 100 || input.Stake > 100_000 || (input.Duration != 15 && input.Duration != 30 && input.Duration != 60) {
+		input.Stake < 100 || input.Stake > 100_000 || (input.Duration != 5 && input.Duration != 10 && input.Duration != 15 && input.Duration != 30 && input.Duration != 60) {
 		return problem(400, "Select a market, direction, supported duration, and a stake between 1 and 1,000 units.")
 	}
 

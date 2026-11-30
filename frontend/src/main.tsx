@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Activity, ArrowDownRight, ArrowUpRight, ChevronDown, CircleHelp, Clock3, Layers3, Wallet } from 'lucide-react'
+import { Activity, ArrowDownRight, ArrowUpRight, ChevronDown, CircleHelp, ChartCandlestick, History, ShieldCheck, Info, Settings, Clock3, Layers3, Wallet } from 'lucide-react'
 import { AdminPanel } from './AccountPanel'
 import { AccountSessions, AdminOperations } from './Operations'
 import { MarketChart } from './MarketChart'
@@ -9,7 +9,7 @@ import { Landing, Brand, AuthPage, Profile, DemoButton } from './Pages'
 import './styles.css'
 import './workspace.css'
 
-const durations = [15, 30, 60]
+const durations = [5, 10, 15, 30, 60]
 
 function App() {
   const [markets, setMarkets] = useState<Instrument[]>([])
@@ -18,7 +18,7 @@ function App() {
   const [account, setAccount] = useState<Account>()
   const [predictions, setPredictions] = useState<Prediction[]>([])
   const [ledger, setLedger] = useState<LedgerEntry[]>([])
-  const [tab, setTab] = useState<'positions' | 'wallet' | 'admin' | 'security'>('positions')
+  const [tab, setTab] = useState<'trade' | 'info' | 'positions' | 'wallet' | 'admin' | 'security'>('trade')
   const [duration, setDuration] = useState(15)
   const [stake, setStake] = useState('25')
   const [live, setLive] = useState(false)
@@ -134,7 +134,7 @@ function App() {
       pending.current = undefined
       setPredictions(previous => [created, ...previous.filter(item => item.id !== created.id)])
       setMessage({ text: `Prediction #${created.id} accepted at ${price(created.entry, created.instrument)}.` })
-      setTab('positions')
+      setTab('trade')
     } catch (error) {
       if (error instanceof APIError && error.status < 500) pending.current = undefined
       setMessage({ text: errorText(error), error: true })
@@ -149,7 +149,7 @@ function App() {
       setAccount(undefined)
       setPredictions([])
       setLedger([])
-      setTab('positions')
+      setTab('trade')
       setMessage(undefined)
       pending.current = undefined
     } catch (error) {
@@ -174,7 +174,7 @@ function App() {
   const canSubmit = Boolean(market?.enabled && live && validStake && !busy && (!account || account.balance >= minor))
 
   return (
-    <>
+    <div className="trade-screen">
       <header className="topbar">
         <Brand/><span className="topbar-label">Trading workspace</span>
         <div className="account-tools">
@@ -201,10 +201,20 @@ function App() {
             </select><ChevronDown size={15} />
           </label>
         </div>
-        <nav className="pair-strip" aria-label="Quick pair selection">{markets.map(item =>
-          <button key={item.id} aria-pressed={item.id===market?.id} onClick={()=>{if(item.id!==market?.id){setLive(false);setMarketId(item.id)}}}>
-            {item.name}<small>{item.enabled ? item.payoutBps/100+'%' : 'Paused'}</small></button>)}</nav>
-        <div className="terminal">
+        <nav className="desk-rail" aria-label="Workspace sections">
+          {([
+            ['trade', 'Trade', ChartCandlestick],
+            ['info', 'Pair info', Info],
+            ['positions', 'Trades', History],
+            ['wallet', 'Wallet activity', Wallet],
+            ['security', 'Security', ShieldCheck],
+            ['admin', 'Administration', Settings],
+          ] as const).filter(([key]) => key === 'admin' ? account?.role === 'admin' : key !== 'security' || account)
+            .map(([key, label, Icon]) => <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>
+              <Icon size={19}/><span>{label}</span>
+            </button>)}
+        </nav>
+        <div className="terminal" hidden={tab !== 'trade'}>
           {market ? <MarketChart key={market.id} instrument={market} predictions={account ? predictions : []} onStatus={setLive} onClock={onClock} /> :
             <section className="panel market-empty"><p role="status">{marketError || 'Loading markets…'}</p>
               {marketError && <button className="secondary-button" onClick={() => void loadMarkets()}>Retry</button>}
@@ -225,8 +235,8 @@ function App() {
             </fieldset>
             <div className="quote"><span>Potential profit</span><strong className="positive">+{units(possibleProfit)}</strong></div>
             <div className="quote fee"><span>Payout rate</span><span>{market ? (market.payoutBps / 100) + '%' : '—'}</span></div>
-            <button className="direction up" disabled={!canSubmit} onClick={() => void place('UP')}><ArrowUpRight size={20} /> Higher</button>
-            <button className="direction down" disabled={!canSubmit} onClick={() => void place('DOWN')}><ArrowDownRight size={20} /> Lower</button>
+            <button className="direction up" disabled={!canSubmit} onClick={() => void place('UP')}><ArrowUpRight size={20} /> Buy</button>
+            <button className="direction down" disabled={!canSubmit} onClick={() => void place('DOWN')}><ArrowDownRight size={20} /> Sell</button>
             <div className="trade-help" role="status"><CircleHelp size={15} />
               <span>{busy ? 'Submitting prediction…' : !market?.enabled ? 'This market is unavailable.' : !live ? 'Waiting for live prices.' :
                 !validStake ? 'Enter a stake between 1 and 1,000 units.' : account && account.balance < minor ? 'Insufficient virtual balance.' :
@@ -237,14 +247,13 @@ function App() {
         </div>
 
         {accountError && <p role="alert" className="negative">{accountError}</p>}
-        <section className="panel history-panel">
-          <nav className="history-tabs" aria-label="Account activity">
-            <button aria-pressed={tab === 'positions'} onClick={() => setTab('positions')}>Predictions {account && <span>{openCount} open</span>}</button>
-            <button aria-pressed={tab === 'wallet'} onClick={() => setTab('wallet')}>Wallet activity</button>
-            {account && <button aria-pressed={tab === 'security'} onClick={() => setTab('security')}>Security</button>}
-            {account?.role === 'admin' && <button aria-pressed={tab === 'admin'} onClick={() => setTab('admin')}>Administration</button>}
-          </nav>
-          {!account ? <div className="empty-state"><Activity size={23} /><p>Sign in to view your demo account activity.</p></div> :
+        <section className="panel history-panel" hidden={tab === 'trade'}>
+          <h2>{{trade: '', info: 'Pair information', positions: 'Trades', wallet: 'Wallet activity', security: 'Security', admin: 'Administration'}[tab]}</h2>
+          {tab === 'info' ? <div className="pair-detail"><h3>{market?.name || 'Loading market…'}</h3>
+            <p>Synthetic OTC prices update every second. Buy predicts a higher expiry price and Sell predicts a lower one.</p>
+            <p>Payout rate · {market ? market.payoutBps / 100 + '%' : '—'}</p>
+            <p>Available expiries · {durations.map(value => value + 's').join(' / ')}</p>
+          </div> : !account ? <div className="empty-state"><Activity size={23} /><p>Sign in to view your demo account activity.</p></div> :
             tab === 'positions' ? <Positions predictions={predictions} offset={offset} /> :
             tab === 'wallet' ? <>
               <div className="wallet-actions">
@@ -262,9 +271,9 @@ function App() {
               } />
             </>}
         </section>
-        <footer>Synthetic OTC prices and virtual funds.</footer>
+
       </main>
-    </>
+    </div>
   )
 }
 

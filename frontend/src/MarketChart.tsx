@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { CandlestickSeries, LineSeries, ColorType, createChart, CrosshairMode, LineStyle, type ISeriesApi, type UTCTimestamp } from 'lightweight-charts'
+import { AreaSeries, BarSeries, CandlestickSeries, LineSeries, createSeriesMarkers, type SeriesMarker, ColorType, createChart, CrosshairMode, LineStyle, type ISeriesApi, type UTCTimestamp } from 'lightweight-charts'
 import { Maximize, RefreshCw } from 'lucide-react'
-import { api, price, pricePrecision, socket, type Candle, type MarketTick, type Instrument, type Prediction } from './api'
+import { api, units, price, pricePrecision, socket, type Candle, type MarketTick, type Instrument, type Prediction } from './api'
+
+type ChartStyle = 'candle' | 'line' | 'area' | 'bar'
 
 type History = { candles: Candle[]; sequence: number }
 
@@ -20,11 +22,11 @@ export function MarketChart({ instrument, predictions, onStatus, onClock }: {
   onClock: (offset: number) => void
 }) {
   const host = useRef<HTMLDivElement>(null)
-  const seriesRef = useRef<{ candle: ISeriesApi<'Candlestick'>; line: ISeriesApi<'Line'> } | null>(null)
+  const seriesRef = useRef<{ candle: ISeriesApi<'Candlestick'>; line: ISeriesApi<'Line'>; area: ISeriesApi<'Area'>; bar: ISeriesApi<'Bar'> } | null>(null)
   const frame = useRef<HTMLDivElement>(null)
   const older = useRef<() => Promise<void>>(async () => {})
   const [interval, setInterval] = useState(5)
-  const [view, setView] = useState<'candle' | 'line'>('candle')
+  const [view, setView] = useState<ChartStyle>('candle')
   const [last, setLast] = useState<number>()
   const [open, setOpen] = useState<number>()
   const [status, setStatus] = useState('Connecting')
@@ -50,11 +52,18 @@ export function MarketChart({ instrument, predictions, onStatus, onClock }: {
       color: '#53dfbe', lineWidth: 2, visible: false,
       priceFormat: { type: 'price', precision, minMove: 10 ** -precision },
     })
-    seriesRef.current = { candle: series, line }
+    const priceFormat = { type: 'price' as const, precision, minMove: 10 ** -precision }
+    const area = chart.addSeries(AreaSeries, { priceFormat, visible: false, lineColor: '#85bafe', topColor: '#598fe480', bottomColor: '#598fe405' })
+    const bar = chart.addSeries(BarSeries, { priceFormat, visible: false, upColor: '#31d6aa', downColor: '#f47785' })
+    seriesRef.current = { candle: series, line, area, bar }
     const linePoint = (item: Candle) => ({ time: item.time as UTCTimestamp, value: item.close / 100000 })
     const setData = (items: Candle[]) => {
-      series.setData(items.map(plot))
-      line.setData(items.map(linePoint))
+      const bars = items.map(plot)
+      const closes = items.map(linePoint)
+      series.setData(bars)
+      bar.setData(bars)
+      line.setData(closes)
+      area.setData(closes)
     }
     const path = '/instruments/' + instrument.id + '/candles'
     const intervalQuery = '?interval=' + interval
@@ -86,6 +95,8 @@ export function MarketChart({ instrument, predictions, onStatus, onClock }: {
       } else {
         series.update(plot(tick.candle))
         line.update(linePoint(tick.candle))
+        bar.update(plot(tick.candle))
+        area.update(linePoint(tick.candle))
       }
       setOpen(tick.candle.open)
       setLast(tick.price)
@@ -179,9 +190,27 @@ export function MarketChart({ instrument, predictions, onStatus, onClock }: {
   useEffect(() => {
     const collection = seriesRef.current
     if (!collection) return
-    collection.candle.applyOptions({ visible: view === 'candle' })
-    collection.line.applyOptions({ visible: view === 'line' })
+    for (const [key, value] of Object.entries(collection)) value.applyOptions({ visible: key === view })
     const series = collection[view]
+    const bucket = (second: number) => (Math.floor(second / interval) * interval) as UTCTimestamp
+    const points: SeriesMarker<UTCTimestamp>[] = []
+    for (const trade of predictions.filter(item => item.instrument === instrument.id).slice(0, 20)) {
+      const buy = trade.direction === 'UP'
+      points.push({
+        time: bucket(trade.entrySecond), price: trade.entry / 100000, position: buy ? 'atPriceBottom' : 'atPriceTop',
+        color: buy ? '#70e5ba' : '#ffa9ad', shape: buy ? 'arrowUp' : 'arrowDown',
+        text: (buy ? 'Buy ' : 'Sell ') + units(trade.stake),
+      })
+      if (trade.exit !== null && trade.exitSecond !== null && trade.outcome !== 'OPEN') {
+        const net = trade.credit - trade.stake
+        points.push({
+          time: bucket(trade.exitSecond), price: trade.exit / 100000, position: 'atPriceMiddle',
+          color: net > 0 ? '#bdec85' : net < 0 ? '#ffa9ad' : '#c3cbd1', shape: 'circle',
+          text: net === 0 ? 'Refund' : (net > 0 ? '+' : '') + units(net),
+        })
+      }
+    }
+    const markers = createSeriesMarkers(series, points.sort((a,b) => a.time - b.time))
     const lines = predictions.filter(item => item.instrument === instrument.id && item.outcome === 'OPEN')
       .slice(0, 5).map(item => series.createPriceLine({
         price: item.entry / 100000,
@@ -192,7 +221,10 @@ export function MarketChart({ instrument, predictions, onStatus, onClock }: {
         title: 'Entry #' + item.id,
       }))
     return () => {
-      if (seriesRef.current === collection) lines.forEach(line => series.removePriceLine(line))
+      if (seriesRef.current === collection) {
+        markers.detach()
+        lines.forEach(line => series.removePriceLine(line))
+      }
     }
   }, [instrument.id, interval, predictions, view])
 
@@ -234,8 +266,8 @@ export function MarketChart({ instrument, predictions, onStatus, onClock }: {
             </select>
           </label>
           <label><span className="sr-only">Chart style</span>
-            <select aria-label="Chart style" value={view} onChange={event => setView(event.target.value === 'line' ? 'line' : 'candle')}>
-              <option value="candle">Candles</option><option value="line">Line</option>
+            <select aria-label="Chart style" value={view} onChange={event => setView(event.target.value as ChartStyle)}>
+              <option value="candle">Candles</option><option value="line">Line</option><option value="area">Area</option><option value="bar">OHLC bars</option>
             </select>
           </label>
           <span>UTC</span>

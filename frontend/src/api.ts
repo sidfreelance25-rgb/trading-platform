@@ -5,7 +5,7 @@ export type Account = { email: string; role: string; balance: number; version: n
 export type Prediction = {
   id: number; instrument: string; direction: 'UP' | 'DOWN'; stake: number; duration: number;
   payoutBps: number; entry: number; entrySecond: number; expiresAt: string;
-  outcome: 'OPEN' | 'WIN' | 'LOSS' | 'REFUND'; exit: number | null; credit: number;
+  outcome: 'OPEN' | 'WIN' | 'LOSS' | 'REFUND'; exit: number | null; exitSecond: number | null; credit: number;
 }
 export type LedgerEntry = { version: number; kind: string; delta: number; balance: number; at: string }
 export type AuditEntry = {

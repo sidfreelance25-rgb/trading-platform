@@ -59,8 +59,10 @@ try {
   await page.getByText('Demo balance').waitFor()
   assert.match(await page.locator('.balance').innerText(), /10,000\.00/)
   await page.getByRole('textbox', { name: 'Stake Virtual units', exact: true }).fill('25')
-  await page.getByRole('button', { name: 'Higher', exact: true }).click()
+  await page.getByRole('button', { name: '5s', exact: true }).click()
+  await page.getByRole('button', { name: 'Buy', exact: true }).click()
   await page.getByText(/Prediction #\d+ accepted/).waitFor()
+  await page.getByRole('button', { name: 'Trades', exact: true }).click()
   await page.getByText(/^(Won|Lost|Refunded)$/, { exact: true }).waitFor({ timeout: 25000 })
   await page.getByRole('button', { name: 'Wallet activity' }).click()
   await page.getByRole('cell', { name: 'Prediction stake' }).waitFor()
@@ -73,6 +75,7 @@ try {
   await dialog.getByLabel('Password', { exact: true }).fill(password)
   await dialog.getByRole('button', { name: 'Sign in', exact: true }).click()
   await page.getByText('Demo balance').waitFor()
+  await page.getByRole('button', { name: 'Trades', exact: true }).click()
   await page.getByText(/^(Won|Lost|Refunded)$/, { exact: true }).waitFor()
 
   await page.getByRole('button', { name: 'Security' }).click()
@@ -104,8 +107,12 @@ try {
     console.log('Admin browser flow passed: reconciliation, suspension, restoration, and audit.')
   }
 
+  await page.getByRole('button', { name: 'Trade', exact: true }).click()
   for (const width of [1360, 768, 390, 320]) {
-    await page.setViewportSize({ width, height: 840 })
+    await page.setViewportSize({ width, height: width === 320 ? 600 : 840 })
+    const plot = await page.locator('.chart-canvas').boundingBox()
+    assert.ok(plot && plot.height > 70, 'Chart collapsed at ' + width)
+    assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight), 'Vertical scroll at ' + width)
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'Page overflow at ' + width)
   }
   assert.deepEqual(runtimeErrors, [])

@@ -55,12 +55,10 @@ svg { flex-shrink: 0; }
 .text-button { border-color: transparent; color: var(--muted); }
 .icon-button { padding: .47rem; color: var(--muted); }
 main { max-width: 1580px; margin: auto; padding: clamp(1rem, 3vw, 2.5rem); }
-.workspace-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: .85rem; margin-bottom: 1.2rem; }
-.workspace-heading p { margin-top: .34rem; font-size: .88rem; }
-.market-select { display: flex; align-items: center; gap: .6rem; position: relative; padding: 0 .7rem; min-height: 40px; background: var(--surface); border: 1px solid var(--border); border-radius: 7px; color: var(--muted); }
-.market-select select { appearance: none; border: 0; padding: .58rem 1.4rem .58rem .1rem; background: transparent; color: #eef3f8; font-weight: 650; }
+.market-select { display: flex; align-items: center; position: relative; background: var(--raised); border: 1px solid var(--border); border-radius: 6px; }
+.market-select select { appearance: none; border: 0; padding: .36rem 1.5rem .36rem .55rem; background: transparent; color: inherit; font-weight: 650; }
 .market-select select option { background: var(--surface); }
-.market-select > svg:last-child { position: absolute; pointer-events: none; right: .55rem; }
+.market-select svg { position: absolute; pointer-events: none; right: .45rem; }
 .terminal { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 1rem; align-items: stretch; }
 .panel { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); min-width: 0; }
 .market-empty { min-height: 400px; display: grid; place-content: center; text-align: center; gap: .6rem; }

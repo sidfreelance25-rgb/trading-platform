@@ -32,7 +32,6 @@ em{color:var(--teal);font-style:normal}
 .form-card,.profile-cards section{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:clamp(20px,3vw,40px)}
 .switcher{display:flex;background:#0c1216;padding:4px;border-radius:8px;margin-bottom:32px}.switcher a{width:50%;text-align:center;padding:9px;border-radius:6px}.switcher [aria-current]{background:#304039;color:var(--teal)}
 .form-card h1,.profile h1{margin-bottom:8px}.form-card form{display:grid;margin-top:26px;gap:8px}.form-card label{font-size:.85rem;font-weight:650}.form-card input{width:100%;background:#0d1519;border:1px solid #415054;border-radius:7px;color:white;padding:12px}.form-card label input{margin:7px 0 10px}.password{position:relative}.password input{padding-right:45px}.password button{position:absolute;right:3px;top:3px;bottom:3px;border:0;background:none;color:var(--muted);width:38px}.form-card small{color:var(--muted)}.form-card form>.primary-button{margin-top:12px}
-.desk{padding:20px clamp(12px,2vw,36px)}.desk .eyebrow{margin-bottom:7px}.workspace-heading h1{font-size:1.6rem}.pair-strip{display:flex;gap:6px;overflow:auto;margin-bottom:12px;padding:3px}.pair-strip button{border:1px solid var(--border);border-radius:7px;background:#151e24;color:#cbd7da;padding:10px 14px;display:flex;gap:10px;align-items:center;font-weight:650;font-size:.8rem}.pair-strip small{color:var(--muted)}.pair-strip [aria-pressed=true]{border-color:#8eaf69;background:#273426;color:#d5efbe}
 .terminal{gap:12px;grid-template-columns:minmax(0,1fr) minmax(245px,22%)}.chart-panel{min-height:clamp(420px,54vh,700px)}.trade-panel{gap:14px;padding:19px}.ticket-pair{font-size:1.35rem;font-weight:700;letter-spacing:-.04em}.trade-heading{margin:0}.trade-heading h2{color:var(--muted);font-size:.84rem}.direction.down{background:#e78d96;color:#250f13}.direction.down:hover:enabled{background:#f3a3ac}
 .profile{max-width:940px}.profile h1{font-size:2.5rem;margin:12px 0 22px}.profile-cards{display:grid;grid-template-columns:1.4fr 1fr;gap:14px;margin-bottom:18px}.profile-cards svg{color:var(--teal)}.profile-cards h2{margin:16px 0 8px}.profile-cards strong{font-size:1.45rem;overflow-wrap:anywhere}.profile-cards .quiet-link,.logout{margin-top:15px}
 @media(max-width:790px){.hero,.auth-layout,.terminal{grid-template-columns:minmax(0,1fr)}.auth-layout{max-width:520px}.auth-aside{display:none}.markets-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.chart-panel{min-height:385px}.site-head{gap:10px}.site-head nav{gap:10px}.hero{gap:25px}}
@@ -67,11 +66,6 @@ em{color:var(--teal);font-style:normal}
 
   .desk {
     padding-top: 12px;
-  }
-
-  .workspace-heading {
-    align-items: center;
-    margin-bottom: 8px;
   }
 
   .chart-panel {
@@ -114,7 +108,7 @@ em{color:var(--teal);font-style:normal}
 .trade-screen .topbar {min-height: 52px; padding: 6px 14px}
 .trade-screen .desk {
   display: grid;
-  grid-template: "rail heading" auto "rail work" minmax(0,1fr) / 82px minmax(0,1fr);
+  grid-template: "rail work" minmax(0,1fr) / 82px minmax(0,1fr);
   gap: 8px;
   margin: 0;
   padding: 8px;
@@ -131,10 +125,12 @@ em{color:var(--teal);font-style:normal}
   background: transparent; border: 0; border-radius: 8px; color: var(--muted);
   font-size: .7rem; white-space: normal;
 }
+.desk-rail .rail-account-start {margin-top:auto}
+.desk-rail :is(button,a):hover {color:var(--teal)}
+.trade-screen .chart-top {padding:6px 10px}
+.chart-quote {display:flex;align-items:center;gap:10px;min-width:0}
+.chart-quote .market-price {margin:0}
 .desk-rail button[aria-pressed=true] {background: #25382e; color: var(--teal)}
-.trade-screen .workspace-heading {grid-area: heading; align-items:center; margin: 0}
-.trade-screen .workspace-heading .eyebrow {display:none}
-.trade-screen .workspace-heading h1 {font-size:1.14rem}
 .trade-screen .terminal,.trade-screen .history-panel {grid-area:work;min-height:0}
 .trade-screen .terminal {grid-template-columns:minmax(0,1fr) clamp(235px,21vw,320px);gap:8px}
 .trade-screen [hidden] {display:none}
@@ -145,10 +141,12 @@ em{color:var(--teal);font-style:normal}
 .pair-detail {max-width:46ch;display:grid;gap:12px}
 .trade-screen .desk>p[role=alert] {position:absolute;right:12px;bottom:6px;background:var(--surface);padding:5px;z-index:2}
 @media(max-width:700px) {
-  .trade-screen .desk {grid-template:"heading" auto "work" minmax(0,1fr) "rail" auto / minmax(0,1fr);padding:4px;gap:4px}
+  .trade-screen .desk {grid-template:"work" minmax(0,1fr) "rail" auto / minmax(0,1fr);padding:4px;gap:4px}
   .trade-screen .terminal {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:4px}
   .desk-rail {flex-direction:row;border:0;padding:0;border-top:1px solid var(--border)}
-  .desk-rail :is(button,a) {flex:1;padding:3px;gap:2px}
+  .desk-rail :is(button,a) {flex:1;padding:3px;gap:2px;min-width:0;overflow-wrap:anywhere}
+  .desk-rail .rail-account-start {margin-top:0}
+  .chart-quote {gap:6px}
   .trade-screen .trade-panel {display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;padding:7px;max-height:39dvh}
   .trade-panel .trade-heading,.trade-panel .ticket-pair,.trade-panel .quote.fee {display:none}
   .trade-panel label {grid-column:1;grid-row:1}
@@ -156,9 +154,7 @@ em{color:var(--teal);font-style:normal}
   .trade-panel .stake-field {grid-column:1;grid-row:2}
   .trade-panel .quote,.trade-panel .trade-help,.trade-panel .notice,.trade-directions,.recent-trades {grid-column:1/-1}
   .trade-panel .stake-field.duration-field {grid-column:2}
-  .trade-screen .workspace-heading h1 {font-size:.98rem}
   .trade-screen .chart-top {padding:3px 8px}
-  .trade-screen .chart-top>div:first-child {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
   .trade-screen .market-price {font-size:1rem;margin:0}
   .trade-screen .chart-symbol .tag {display:none}
   .trade-screen .chart-foot {gap:2px}
@@ -171,9 +167,6 @@ em{color:var(--teal);font-style:normal}
 
 @media (max-width: 700px) {
   .trade-screen .topbar .account-tools {flex-wrap: nowrap; gap: 4px}
-  .trade-screen .topbar .balance + a + button {display: none}
-  .trade-screen .workspace-heading h1 {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-  .trade-screen .workspace-heading {justify-content:flex-start}
   .trade-screen .chart-foot {flex-wrap: nowrap}
   .trade-screen .chart-foot .text-button {font-size:0;gap:0;min-width:44px}
   .trade-screen .chart-foot .text-button svg {width:17px;height:17px}
@@ -182,7 +175,9 @@ em{color:var(--teal);font-style:normal}
 
 @media (min-width: 701px) and (max-height: 520px) {
   .trade-screen .desk {grid-template-columns:65px minmax(0,1fr);gap:4px;padding:4px}
-  .trade-screen .workspace-heading {min-height:0}
+  .desk-rail {gap:2px}
+  .desk-rail :is(button,a) {padding-block:4px;gap:2px}
+  .desk-rail svg {width:16px;height:16px}
   .trade-screen .terminal {grid-template-columns:minmax(0,1fr) 265px}
   .trade-screen .trade-panel {display:grid;grid-template-columns:1fr 1fr;align-content:start;gap:5px 8px;padding:8px}
   .trade-screen .trade-heading,.trade-screen .ticket-pair,.trade-screen .trade-panel .fee {display:none}

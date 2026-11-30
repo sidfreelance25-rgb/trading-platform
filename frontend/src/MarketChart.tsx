@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AreaSeries, BarSeries, CandlestickSeries, LineSeries, createSeriesMarkers, type SeriesMarker, ColorType, createChart, CrosshairMode, LineStyle, type ISeriesApi, type UTCTimestamp } from 'lightweight-charts'
-import { Maximize, RefreshCw } from 'lucide-react'
+import { ChevronDown, Maximize, RefreshCw } from 'lucide-react'
 import { api, units, price, pricePrecision, socket, type Candle, type MarketTick, type Instrument, type Prediction } from './api'
 
 type ChartStyle = 'candle' | 'line' | 'area' | 'bar'
@@ -22,9 +22,11 @@ const plot = (item: Candle) => ({
   close: item.close / 100000,
 })
 
-export function MarketChart({ instrument, predictions, onStatus, onClock }: {
+export function MarketChart({ instrument, markets, predictions, onMarketChange, onStatus, onClock }: {
   predictions: Prediction[]
   instrument: Instrument
+  markets: Instrument[]
+  onMarketChange: (id: string) => void
   onStatus: (live: boolean) => void
   onClock: (offset: number) => void
 }) {
@@ -65,6 +67,11 @@ export function MarketChart({ instrument, predictions, onStatus, onClock }: {
 
   useEffect(() => {
     if (!host.current) return
+    setStatus('Connecting')
+    setLast(undefined)
+    setOpen(undefined)
+    setLoading(false)
+    setHistoryError('')
     const chart = createChart(host.current, {
       autoSize: true,
       layout: { background: { type: ColorType.Solid, color: '#111820' }, textColor: '#8997a9', attributionLogo: true },
@@ -234,7 +241,7 @@ export function MarketChart({ instrument, predictions, onStatus, onClock }: {
       })
     }
     for (const { trade } of results) {
-      if (trade.exit === null || trade.exitSecond === null) continue
+      if (trade.instrument !== instrument.id || trade.exit === null || trade.exitSecond === null) continue
       const net = trade.credit - trade.stake
       points.push({
         time: bucket(trade.exitSecond), price: trade.exit / 100000, position: 'atPriceMiddle',
@@ -263,9 +270,14 @@ export function MarketChart({ instrument, predictions, onStatus, onClock }: {
   return (
     <section className="chart-panel panel" ref={frame} aria-label="Market price chart">
       <div className="chart-top">
-        <div>
+        <div className="chart-quote">
           <div className="chart-symbol">
-            {instrument.name}
+            <label className="market-select">
+              <select aria-label="Market" value={instrument.id} onChange={event => onMarketChange(event.target.value)}>
+                {markets.map(market => <option key={market.id} value={market.id}>{market.name}</option>)}
+              </select>
+              <ChevronDown size={14} aria-hidden="true" />
+            </label>
             {instrument.source === 'synthetic_otc' && <span className="tag">Synthetic OTC</span>}
           </div>
           <div className={rising ? 'market-price positive' : 'market-price negative'}>
@@ -282,18 +294,13 @@ export function MarketChart({ instrument, predictions, onStatus, onClock }: {
       </div>
       <div className="chart-canvas" ref={host} />
       <div className="sr-only" role="status">
-        {results.map(({ trade }) => <span key={trade.id}>Trade #{trade.id} result {resultLabel(trade)}</span>)}
+        {results.filter(({ trade }) => trade.instrument === instrument.id).map(({ trade }) => <span key={trade.id}>Trade #{trade.id} result {resultLabel(trade)}</span>)}
       </div>
       <div className="chart-foot">
         <div className="chart-options">
           <label><span className="sr-only">Candle interval</span>
             <select aria-label="Candle interval" value={interval} onChange={event => {
-              setStatus('Connecting')
               onStatus(false)
-              setLast(undefined)
-              setOpen(undefined)
-              setLoading(false)
-              setHistoryError('')
               setInterval(Number(event.target.value))
             }}>
               {[1, 5, 15, 30, 60, 300].map(value => <option key={value} value={value}>{value < 60 ? value + 's' : value / 60 + 'm'}</option>)}

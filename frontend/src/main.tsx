@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Activity, ArrowDownRight, ArrowUpRight, ChevronDown, CircleHelp, ChartCandlestick, History, ShieldCheck, Info, Settings, Layers3, Wallet } from 'lucide-react'
+import { Activity, ArrowDownRight, ArrowUpRight, CircleHelp, ChartCandlestick, History, ShieldCheck, Info, Settings, UserRound, LogOut, Wallet } from 'lucide-react'
 import { AdminPage } from './AdminPage'
 import { FundingPage } from './FundingPage'
 import { AccountSessions } from './Operations'
@@ -182,8 +182,6 @@ function App() {
         <div className="account-tools">
           {account ? <>
             <div className="balance"><Wallet size={17} /><span><small>Demo balance</small><strong>{units(account.balance)}</strong></span></div>
-            <a className="secondary-button" href="/profile">My profile</a>
-            <button className="secondary-button" disabled={busy} onClick={() => void signOut()}>Sign out</button>
             <div className="funding-actions header-funding">
               <a className="primary-button" href="/wallet/deposit">Deposit</a>
               <a className="secondary-button" href="/wallet/withdraw">Withdrawal</a>
@@ -196,17 +194,7 @@ function App() {
       </header>
 
       <main className="desk">
-        <div className="workspace-heading">
-          <div><div className="eyebrow"><i/> Synthetic OTC</div><h1>Trading terminal</h1></div>
-          <label className="market-select"><Layers3 size={17} /><span className="sr-only">Market</span>
-            <select aria-label="Market" value={market?.id ?? ''} onChange={event => { setLive(false); setMarketId(event.target.value) }}>
-              {markets.map(item => <option key={item.id} value={item.id}>
-                {item.name}{item.source === 'synthetic_otc' ? ' OTC' : ''}
-              </option>)}
-              {markets.length === 0 && <option value="">Select a market</option>}
-            </select><ChevronDown size={15} />
-          </label>
-        </div>
+        <h1 className="sr-only">Trading terminal</h1>
         <nav className="desk-rail" aria-label="Workspace sections">
           {([
             ['trade', 'Trade', ChartCandlestick],
@@ -219,9 +207,14 @@ function App() {
               <Icon size={19}/><span>{label}</span>
             </button>)}
           {account?.role === 'admin' && <a href="/admin"><Settings size={19}/><span>Administration</span></a>}
+          {account && <>
+            <a className="rail-account-start" href="/profile"><UserRound size={19}/><span>My profile</span></a>
+            <button type="button" disabled={busy} onClick={() => void signOut()}><LogOut size={19}/><span>Sign out</span></button>
+          </>}
         </nav>
         <div className="terminal" hidden={tab !== 'trade'}>
-          {market ? <MarketChart key={market.id} instrument={market} predictions={account ? predictions : []} onStatus={setLive} onClock={onClock} /> :
+          {market ? <MarketChart instrument={market} markets={markets} predictions={account ? predictions : []}
+            onMarketChange={id => { setLive(false); setMarketId(id) }} onStatus={setLive} onClock={onClock} /> :
             <section className="panel market-empty"><p role="status">{marketError || 'Loading markets…'}</p>
               {marketError && <button className="secondary-button" onClick={() => void loadMarkets()}>Retry</button>}
             </section>}

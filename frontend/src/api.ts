@@ -1,0 +1,47 @@
+export type Instrument = { id: string; name: string; enabled: boolean; payoutBps: number }
+export type Account = { email: string; role: string; balance: number; version: number }
+export type Prediction = {
+  id: number; instrument: string; direction: 'UP' | 'DOWN'; stake: number; duration: number;
+  payoutBps: number; entry: number; entrySecond: number; expiresAt: string;
+  outcome: 'OPEN' | 'WIN' | 'LOSS' | 'REFUND'; exit: number | null; credit: number;
+}
+export type LedgerEntry = { version: number; kind: string; delta: number; balance: number; at: string }
+export type AuditEntry = {
+  id: number; instrument: string; oldEnabled: boolean; newEnabled: boolean;
+  oldPayoutBps: number; newPayoutBps: number; at: string;
+}
+export type Candle = { time: number; open: number; high: number; low: number; close: number }
+export type MarketTick = { sequence: number; serverTime: number; price: number; candle: Candle }
+
+export class APIError extends Error {
+  constructor(message: string, readonly status: number) { super(message) }
+}
+
+export async function api<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await fetch('/api/v1' + path, {
+    ...options,
+    signal: options?.signal ?? AbortSignal.timeout(10000),
+    headers: options?.body ? { 'Content-Type': 'application/json' } : undefined,
+  })
+  if (response.status === 204) return undefined as T
+  const data = await response.json().catch(() => null)
+  if (!response.ok || data === null) {
+    throw new APIError(data?.error || 'The simulator is temporarily unavailable.', response.status)
+  }
+  return data as T
+}
+
+export function socket(path: string) {
+  const url = new URL(path, location.href)
+  url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+  return new WebSocket(url)
+}
+
+const unitFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2, minimumFractionDigits: 2 })
+export const units = (minor: number) => unitFormatter.format(minor / 100)
+
+export const price = (value: number, instrument: string) => (value / 100000).toFixed(instrument === 'USDJPY' ? 3 : 5)
+
+export function errorText(error: unknown) {
+  return error instanceof Error && error.name !== 'TimeoutError' ? error.message : 'The request timed out. Please try again.'
+}

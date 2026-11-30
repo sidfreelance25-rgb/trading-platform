@@ -1,0 +1,48 @@
+services:
+  postgres:
+    image: postgres:17.10-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-simulator}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-simulator_local}
+      POSTGRES_DB: ${POSTGRES_DB:-simulator}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - simulator-db:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  migrate:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: trading-platform-api:local
+    command: ["/usr/local/bin/migrate"]
+    environment:
+      DATABASE_URL: ${COMPOSE_DATABASE_URL:-postgres://simulator:simulator_local@postgres:5432/simulator?sslmode=disable}
+    depends_on:
+      postgres:
+        condition: service_healthy
+  api:
+    image: trading-platform-api:local
+    pull_policy: never
+    environment:
+      DATABASE_URL: ${COMPOSE_DATABASE_URL:-postgres://simulator:simulator_local@postgres:5432/simulator?sslmode=disable}
+      HTTP_ADDR: 0.0.0.0:8080
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    environment:
+      API_PROXY_TARGET: http://api:8080
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:5173"
+    depends_on:
+      - api
+volumes:
+  simulator-db:

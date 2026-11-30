@@ -1,0 +1,115 @@
+package simulator
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type Service struct {
+	db         *pgxpool.Pool
+	now        func() time.Time
+	secure     bool
+	wsSlots    chan struct{}
+	metrics    metrics
+	authSlots  chan struct{}
+	authMu     sync.Mutex
+	authWindow time.Time
+	authCount  int
+}
+
+func New(db *pgxpool.Pool, secure bool) *Service {
+	return &Service{db: db, now: time.Now, secure: secure, authSlots: make(chan struct{}, 4), wsSlots: make(chan struct{}, 512)}
+}
+
+func (s *Service) Routes(r interface{ Handle(string, http.Handler) }) {
+	mux := http.NewServeMux()
+	s.route(mux, "GET /api/v1/instruments", s.listInstruments)
+	s.route(mux, "GET /api/v1/instruments/{id}/candles", s.marketHistory)
+	s.route(mux, "GET /ws/market/{id}", s.marketSocket)
+	s.route(mux, "GET /ws/account", s.accountSocket)
+	s.route(mux, "POST /api/v1/auth/register", s.register)
+	s.route(mux, "POST /api/v1/auth/login", s.login)
+	s.route(mux, "POST /api/v1/auth/logout", s.logout)
+	s.route(mux, "GET /api/v1/me", s.me)
+	s.route(mux, "GET /api/v1/wallet/transactions", s.ledger)
+	s.route(mux, "POST /api/v1/wallet/reset", s.resetWallet)
+	s.route(mux, "GET /api/v1/predictions", s.listPredictions)
+	s.route(mux, "POST /api/v1/predictions", s.placePrediction)
+	s.route(mux, "GET /api/v1/admin/audit", s.audit)
+	s.route(mux, "PUT /api/v1/admin/instruments/{id}", s.changePolicy)
+	r.Handle("/api/v1/*", mux)
+	r.Handle("/ws/*", mux)
+}
+
+type httpError struct {
+	code    int
+	message string
+}
+
+func (e httpError) Error() string { return e.message }
+
+func problem(code int, message string) error { return httpError{code, message} }
+
+func (s *Service) route(mux *http.ServeMux, pattern string, f func(http.ResponseWriter, *http.Request) error) {
+	mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		// Browser mutations require JSON, which also forces a preflight on cross-origin requests.
+		if r.Method == http.MethodPost || r.Method == http.MethodPut {
+			if r.Header.Get("Content-Type") != "application/json" {
+				writeJSON(w, 415, map[string]string{"error": "Send application/json."})
+				return
+			}
+		}
+		if err := f(w, r); err != nil {
+			var response httpError
+			if !errors.As(err, &response) {
+				log.Printf("%s: %T", pattern, err)
+				response = httpError{500, "The simulator could not complete the request."}
+			}
+			writeJSON(w, response.code, map[string]string{"error": response.message})
+		}
+	})
+}
+
+func writeJSON(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(value); err != nil {
+		log.Printf("write JSON: %v", err)
+	}
+}
+
+func readJSON(w http.ResponseWriter, r *http.Request, value any) error {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(value); err != nil {
+		return problem(400, "Invalid request.")
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		return problem(400, "Invalid request.")
+	}
+	return nil
+}
+
+func (s *Service) SessionsCleanup(ctx context.Context) {
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	for {
+		if _, err := s.db.Exec(ctx, "DELETE FROM simulator.sessions WHERE expires_at <= now()"); err != nil && ctx.Err() == nil {
+			log.Printf("session cleanup: %T", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}

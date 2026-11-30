@@ -1,0 +1,301 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { Activity, ArrowDownRight, ArrowUpRight, ChevronDown, CircleHelp, Clock3, Layers3, Wallet } from 'lucide-react'
+import { AdminPanel, AuthDialog } from './AccountPanel'
+import { MarketChart } from './MarketChart'
+import { api, APIError, errorText, price, socket, units, type Account, type Instrument, type LedgerEntry, type Prediction } from './api'
+import './styles.css'
+
+const durations = [15, 30, 60]
+
+function App() {
+  const [markets, setMarkets] = useState<Instrument[]>([])
+  const [marketId, setMarketId] = useState('EURUSD')
+  const [marketError, setMarketError] = useState('')
+  const [account, setAccount] = useState<Account>()
+  const [authMode, setAuthMode] = useState<'login' | 'register' | null>(null)
+  const [predictions, setPredictions] = useState<Prediction[]>([])
+  const [ledger, setLedger] = useState<LedgerEntry[]>([])
+  const [tab, setTab] = useState<'positions' | 'wallet' | 'admin'>('positions')
+  const [duration, setDuration] = useState(15)
+  const [stake, setStake] = useState('25')
+  const [live, setLive] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<{ text: string; error?: boolean }>()
+  const [accountError, setAccountError] = useState('')
+  const offset = useRef(0)
+  const onClock = useCallback((value: number) => { offset.current = value }, [])
+  const pending = useRef<{ payload: string; key: string; email: string } | undefined>(undefined)
+
+  const market = markets.find(instrument => instrument.id === marketId)
+  const minor = Math.round(Number(stake) * 100)
+  const validStake = /^\d+(\.\d{1,2})?$/.test(stake) && minor >= 100 && minor <= 100000
+  const possibleProfit = market && validStake ? Math.floor(minor * market.payoutBps / 10000) : 0
+
+  const loadMarkets = useCallback(async () => {
+    try {
+      setMarkets(await api<Instrument[]>('/instruments'))
+      setMarketError('')
+    } catch {
+      setMarketError('Markets could not be loaded.')
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadMarkets()
+    const controller = new AbortController()
+    api<Account>('/me', { signal: controller.signal }).then(setAccount).catch(error => {
+      if (!controller.signal.aborted && (!(error instanceof APIError) || error.status !== 401)) setAccountError(errorText(error))
+    })
+    const timer = window.setInterval(() => { void loadMarkets() }, 15000)
+    return () => {
+      controller.abort()
+      window.clearInterval(timer)
+    }
+  }, [loadMarkets])
+
+  const email = account?.email
+  useEffect(() => {
+    if (!email) return
+    const controller = new AbortController()
+    let ws: WebSocket
+    let retry = 0
+
+    const connect = async () => {
+      try {
+        const session = await api<Account>('/me', { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]) })
+        if (controller.signal.aborted) return
+        setAccount(previous => previous?.email === email && previous.version <= session.version ? session : previous)
+        ws = socket('/ws/account')
+        ws.onmessage = event => {
+          const update = JSON.parse(event.data) as Account
+          if (!controller.signal.aborted && update.email === email)
+            setAccount(previous => previous?.email === email && previous.version <= update.version ? update : previous)
+        }
+        ws.onclose = () => {
+          if (!controller.signal.aborted) retry = window.setTimeout(() => void connect(), 1800 + Math.random() * 400)
+        }
+      } catch (error) {
+        if (controller.signal.aborted) return
+        if (error instanceof APIError && error.status === 401) {
+          setAccount(undefined)
+          setAccountError('Your session expired. Sign in again.')
+        } else {
+          retry = window.setTimeout(() => void connect(), 2500)
+        }
+      }
+    }
+    void connect()
+    return () => {
+      controller.abort()
+      ws?.close()
+      window.clearTimeout(retry)
+    }
+  }, [email])
+
+  const version = account?.version
+  useEffect(() => {
+    if (!email) return
+    const controller = new AbortController()
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(8000)])
+    Promise.all([
+      api<Prediction[]>('/predictions', { signal }),
+      api<LedgerEntry[]>('/wallet/transactions', { signal }),
+    ]).then(([positions, entries]) => {
+      if (controller.signal.aborted) return
+      setPredictions(positions)
+      setLedger(entries)
+      setAccountError('')
+    }).catch(error => {
+      if (!controller.signal.aborted) setAccountError(errorText(error))
+    })
+    return () => controller.abort()
+  }, [email, version])
+
+  async function place(direction: Prediction['direction']) {
+    if (busy || !market?.enabled || !live || !validStake) return
+    if (!account) {
+      setAuthMode('register')
+      return
+    }
+    const input = { instrument: market.id, direction, duration, stake: minor }
+    const payload = JSON.stringify(input)
+    if (pending.current?.payload !== payload || pending.current.email !== account.email) {
+      pending.current = { payload, key: crypto.randomUUID(), email: account.email }
+    }
+    setBusy(true)
+    setMessage(undefined)
+    try {
+      const created = await api<Prediction>('/predictions', {
+        method: 'POST', body: JSON.stringify({ ...input, requestKey: pending.current.key }),
+      })
+      pending.current = undefined
+      setPredictions(previous => [created, ...previous.filter(item => item.id !== created.id)])
+      setMessage({ text: `Prediction #${created.id} accepted at ${price(created.entry, created.instrument)}.` })
+      setTab('positions')
+    } catch (error) {
+      if (error instanceof APIError && error.status < 500) pending.current = undefined
+      setMessage({ text: errorText(error), error: true })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function signOut() {
+    try {
+      await api<void>('/auth/logout', { method: 'POST', body: '{}' })
+      setAccount(undefined)
+      setPredictions([])
+      setLedger([])
+      setTab('positions')
+      setMessage(undefined)
+      pending.current = undefined
+    } catch (error) {
+      setAccountError(errorText(error))
+    }
+  }
+
+  async function resetWallet() {
+    if (!window.confirm('Reset your virtual balance to 10,000 units?')) return
+    setBusy(true)
+    try {
+      setAccount(await api<Account>('/wallet/reset', { method: 'POST', body: '{}' }))
+      setAccountError('')
+    } catch (error) {
+      setAccountError(errorText(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const openCount = predictions.filter(item => item.outcome === 'OPEN').length
+  const canSubmit = Boolean(market?.enabled && live && validStake && !busy && (!account || account.balance >= minor))
+
+  return (
+    <>
+      <header className="topbar">
+        <a className="brand" href="/"><span className="brand-mark"><Activity size={21} /></span> SimMarket</a>
+        <span className="topbar-label">Digital options simulator</span>
+        <div className="account-tools">
+          {account ? <>
+            <div className="balance"><Wallet size={17} /><span><small>Demo balance</small><strong>{units(account.balance)}</strong></span></div>
+            <button className="secondary-button" disabled={busy} onClick={() => void signOut()}>Sign out</button>
+          </> : <>
+            <button className="secondary-button" onClick={() => setAuthMode('login')}>Sign in</button>
+            <button className="primary-button" onClick={() => setAuthMode('register')}>Create demo account</button>
+          </>}
+        </div>
+      </header>
+
+      <main>
+        <div className="workspace-heading">
+          <div><h1>Trading terminal</h1><p>Predict price direction with virtual funds.</p></div>
+          <label className="market-select"><Layers3 size={17} /><span className="sr-only">Market</span>
+            <select aria-label="Market" value={marketId} onChange={event => { setLive(false); setMarketId(event.target.value) }}>
+              {markets.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+              {markets.length === 0 && <option value="EURUSD">Select a market</option>}
+            </select><ChevronDown size={15} />
+          </label>
+        </div>
+        <div className="terminal">
+          {market ? <MarketChart key={market.id} instrument={market} predictions={account ? predictions : []} onStatus={setLive} onClock={onClock} /> :
+            <section className="panel market-empty"><p role="status">{marketError || 'Loading markets…'}</p>
+              {marketError && <button className="secondary-button" onClick={() => void loadMarkets()}>Retry</button>}
+            </section>}
+          <section className="panel trade-panel" aria-labelledby="trade-title">
+            <div className="trade-heading"><h2 id="trade-title">New prediction</h2><span className="tag">Demo</span></div>
+            <label htmlFor="stake">Stake <span>Virtual units</span></label>
+            <div className="stake-field">
+              <input id="stake" type="text" inputMode="decimal" value={stake} maxLength={8} onChange={event => setStake(event.target.value)} />
+              <button onClick={() => setStake(String(Math.min(1000, Math.max(1, (Number(stake) || 0) - 5))))} aria-label="Decrease stake">−</button>
+              <button onClick={() => setStake(String(Math.min(1000, Math.max(1, (Number(stake) || 0) + 5))))} aria-label="Increase stake">+</button>
+            </div>
+            <fieldset><legend><Clock3 size={15} /> Duration</legend>
+              <div className="durations">{durations.map(value =>
+                <button type="button" key={value} aria-pressed={value === duration} onClick={() => setDuration(value)}>{value}s</button>
+              )}</div>
+            </fieldset>
+            <div className="quote"><span>Potential profit</span><strong className="positive">+{units(possibleProfit)}</strong></div>
+            <div className="quote fee"><span>Payout rate</span><span>{market ? (market.payoutBps / 100) + '%' : '—'}</span></div>
+            <button className="direction up" disabled={!canSubmit} onClick={() => void place('UP')}><ArrowUpRight size={20} /> Higher</button>
+            <button className="direction down" disabled={!canSubmit} onClick={() => void place('DOWN')}><ArrowDownRight size={20} /> Lower</button>
+            <div className="trade-help" role="status"><CircleHelp size={15} />
+              <span>{busy ? 'Submitting prediction…' : !market?.enabled ? 'This market is unavailable.' : !live ? 'Waiting for live prices.' :
+                !validStake ? 'Enter a stake between 1 and 1,000 units.' : account && account.balance < minor ? 'Insufficient virtual balance.' :
+                !account ? 'Create a demo account to place a prediction.' : 'Your prediction uses the server price when accepted.'}</span>
+            </div>
+            {message && <p className={message.error ? 'negative notice' : 'positive notice'} role={message.error ? 'alert' : 'status'}>{message.text}</p>}
+          </section>
+        </div>
+
+        {accountError && <p role="alert" className="negative">{accountError}</p>}
+        <section className="panel history-panel">
+          <nav className="history-tabs" aria-label="Account activity">
+            <button aria-pressed={tab === 'positions'} onClick={() => setTab('positions')}>Predictions {account && <span>{openCount} open</span>}</button>
+            <button aria-pressed={tab === 'wallet'} onClick={() => setTab('wallet')}>Wallet activity</button>
+            {account?.role === 'admin' && <button aria-pressed={tab === 'admin'} onClick={() => setTab('admin')}>Administration</button>}
+          </nav>
+          {!account ? <div className="empty-state"><Activity size={23} /><p>Sign in to view your demo account activity.</p></div> :
+            tab === 'positions' ? <Positions predictions={predictions} offset={offset} /> :
+            tab === 'wallet' ? <>
+              <div className="wallet-actions">
+                <button className="secondary-button" disabled={busy || openCount > 0 || account.balance === 1_000_000}
+                  onClick={() => void resetWallet()}>Reset demo balance</button>
+                <small>Available once per hour after all predictions settle.</small>
+              </div>
+              <WalletHistory ledger={ledger} />
+            </> :
+            account.role === 'admin' && <AdminPanel markets={markets} onChange={updated =>
+              setMarkets(previous => previous.map(item => item.id === updated.id ? updated : item))
+            } />}
+        </section>
+        <footer>Simulated prices and virtual funds. For practice only.</footer>
+      </main>
+      <AuthDialog mode={authMode} onMode={setAuthMode} onDone={user => {
+        setPredictions([])
+        setLedger([])
+        setAccountError('')
+        setAccount(user)
+      }} />
+    </>
+  )
+}
+
+function Positions({ predictions, offset }: { predictions: Prediction[]; offset: { current: number } }) {
+  const [clock, setClock] = useState(Date.now())
+  const hasOpen = predictions.some(item => item.outcome === 'OPEN')
+  useEffect(() => {
+    if (!hasOpen) return
+    const update = () => setClock(Date.now() + offset.current)
+    update()
+    const timer = window.setInterval(update, 250)
+    return () => window.clearInterval(timer)
+  }, [hasOpen, offset])
+  if (!predictions.length) return <div className="empty-state"><Activity size={23} /><p>Your predictions will appear here.</p></div>
+  return <div className="table-scroll"><table>
+    <thead><tr><th>Market</th><th>Direction</th><th>Stake</th><th>Entry</th><th>Exit</th><th>Status</th><th>Credit</th></tr></thead>
+    <tbody>{predictions.map(item => {
+      const seconds = Math.max(0, Math.ceil((Date.parse(item.expiresAt) - clock) / 1000))
+      return <tr key={item.id}>
+        <td>{item.instrument}</td><td className={item.direction === 'UP' ? 'positive' : 'negative'}>{item.direction === 'UP' ? 'Higher' : 'Lower'}</td>
+        <td>{units(item.stake)}</td><td>{price(item.entry, item.instrument)}</td><td>{item.exit === null ? '—' : price(item.exit, item.instrument)}</td>
+        <td><span className={'outcome ' + item.outcome.toLowerCase()}>{item.outcome === 'OPEN' ? (seconds ? seconds + 's left' : 'Settling') :
+          { WIN: 'Won', LOSS: 'Lost', REFUND: 'Refunded' }[item.outcome]}</span></td>
+        <td>{item.outcome === 'OPEN' ? '—' : units(item.credit)}</td>
+      </tr>
+    })}</tbody>
+  </table></div>
+}
+
+function WalletHistory({ ledger }: { ledger: LedgerEntry[] }) {
+  if (!ledger.length) return <div className="empty-state"><Wallet size={22} /><p>No wallet entries yet.</p></div>
+  const labels: Record<string, string> = { OPENING: 'Opening balance', STAKE: 'Prediction stake', WIN: 'Win credit', LOSS: 'Loss settled', REFUND: 'Stake refunded', RESET: 'Demo balance reset' }
+  return <div className="table-scroll"><table>
+    <thead><tr><th>Event</th><th>Amount</th><th>Balance after entry</th><th>Time</th></tr></thead>
+    <tbody>{ledger.map(entry => <tr key={entry.version}><td>{labels[entry.kind] || entry.kind}</td>
+      <td className={entry.delta > 0 ? 'positive' : entry.delta < 0 ? 'negative' : ''}>{entry.delta > 0 ? '+' : ''}{units(entry.delta)}</td>
+      <td>{units(entry.balance)}</td><td>{new Date(entry.at).toLocaleString()}</td></tr>)}</tbody>
+  </table></div>
+}
+
+createRoot(document.getElementById('root')!).render(<App />)

@@ -1,5 +1,7 @@
 # Real-Time Digital Options Simulator
 
+See the [implementation plan](IMPLEMENTATION_PLAN.md) for the phase sequence and current development commands.
+
 ## 1. Project overview
 Build a production-quality, Quotex-inspired digital options terminal using virtual funds. Users predict whether an instrument's reference price will rise or fall by a fixed expiration time. This is not conventional buy/sell paper trading: there is no asset ownership, order matching, currency conversion, deposit or withdrawal. The experience should be fast, responsive and visually polished on desktop and mobile, with clearly labelled demo balances and simulated instruments. Do not copy proprietary branding or assets.
 

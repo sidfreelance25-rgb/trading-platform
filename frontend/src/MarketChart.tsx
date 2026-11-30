@@ -1,0 +1,241 @@
+import { useEffect, useRef, useState } from 'react'
+import { CandlestickSeries, LineSeries, ColorType, createChart, CrosshairMode, LineStyle, type ISeriesApi, type UTCTimestamp } from 'lightweight-charts'
+import { Maximize, RefreshCw } from 'lucide-react'
+import { api, price, socket, type Candle, type MarketTick, type Instrument, type Prediction } from './api'
+
+type History = { candles: Candle[]; sequence: number }
+
+const plot = (item: Candle) => ({
+  time: item.time as UTCTimestamp,
+  open: item.open / 100000,
+  high: item.high / 100000,
+  low: item.low / 100000,
+  close: item.close / 100000,
+})
+
+export function MarketChart({ instrument, predictions, onStatus, onClock }: {
+  predictions: Prediction[]
+  instrument: Instrument
+  onStatus: (live: boolean) => void
+  onClock: (offset: number) => void
+}) {
+  const host = useRef<HTMLDivElement>(null)
+  const seriesRef = useRef<{ candle: ISeriesApi<'Candlestick'>; line: ISeriesApi<'Line'> } | null>(null)
+  const frame = useRef<HTMLDivElement>(null)
+  const older = useRef<() => Promise<void>>(async () => {})
+  const [interval, setInterval] = useState(5)
+  const [view, setView] = useState<'candle' | 'line'>('candle')
+  const [last, setLast] = useState<number>()
+  const [open, setOpen] = useState<number>()
+  const [status, setStatus] = useState('Connecting')
+  const [loading, setLoading] = useState(false)
+  const [historyError, setHistoryError] = useState('')
+
+  useEffect(() => {
+    if (!host.current) return
+    const chart = createChart(host.current, {
+      autoSize: true,
+      layout: { background: { type: ColorType.Solid, color: '#111820' }, textColor: '#8997a9', attributionLogo: true },
+      grid: { vertLines: { color: '#1b2530' }, horzLines: { color: '#1b2530' } },
+      crosshair: { mode: CrosshairMode.Normal },
+      rightPriceScale: { borderColor: '#263342' },
+      timeScale: { timeVisible: true, secondsVisible: true, borderColor: '#263342', rightOffset: 4 },
+    })
+    const precision = instrument.id === 'USDJPY' ? 3 : 5
+    const series = chart.addSeries(CandlestickSeries, {
+      upColor: '#31d6aa', downColor: '#f47785', borderVisible: false, wickUpColor: '#31d6aa', wickDownColor: '#f47785',
+      priceFormat: { type: 'price', precision, minMove: 10 ** -precision },
+    })
+    const line = chart.addSeries(LineSeries, {
+      color: '#53dfbe', lineWidth: 2, visible: false,
+      priceFormat: { type: 'price', precision, minMove: 10 ** -precision },
+    })
+    seriesRef.current = { candle: series, line }
+    const linePoint = (item: Candle) => ({ time: item.time as UTCTimestamp, value: item.close / 100000 })
+    const setData = (items: Candle[]) => {
+      series.setData(items.map(plot))
+      line.setData(items.map(linePoint))
+    }
+    const path = '/instruments/' + instrument.id + '/candles'
+    const intervalQuery = '?interval=' + interval
+    const historyQuery = (first?: number) => first ? '?before=' + first + '&interval=' + interval : intervalQuery
+    const controller = new AbortController()
+    let candles: Candle[] = []
+    let ws: WebSocket | undefined
+    let retry = 0
+    let watchdog = 0
+    let lastSequence = 0
+    let loaded = false
+    let delay = 1000
+
+    const apply = (tick: MarketTick) => {
+      if (tick.sequence <= lastSequence) return
+      if (lastSequence && tick.sequence > lastSequence + 1) {
+        ws?.close()
+        return
+      }
+      lastSequence = tick.sequence
+      const tail = candles.at(-1)
+      if (tail?.time === tick.candle.time) candles[candles.length - 1] = tick.candle
+      else candles.push(tick.candle)
+      if (candles.length > 960) {
+        candles = candles.slice(-840)
+        setData(candles)
+      } else {
+        series.update(plot(tick.candle))
+        line.update(linePoint(tick.candle))
+      }
+      setOpen(tick.candle.open)
+      setLast(tick.price)
+      onClock(tick.serverTime - Date.now())
+      onStatus(true)
+      setStatus('Live')
+      window.clearTimeout(watchdog)
+      watchdog = window.setTimeout(() => ws?.close(), 5000)
+    }
+
+    const connect = () => {
+      loaded = false
+      lastSequence = 0
+      const queued: MarketTick[] = []
+      ws = socket('/ws/market/' + instrument.id + intervalQuery)
+      const current = ws
+      watchdog = window.setTimeout(() => current.close(), 5000)
+      current.onmessage = (event) => {
+        const tick = JSON.parse(event.data) as MarketTick
+        if (loaded) apply(tick)
+        else queued.push(tick)
+      }
+      current.onopen = async () => {
+        try {
+          const history = await api<History>(path + historyQuery(), { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]) })
+          const data = history.candles
+          if (controller.signal.aborted || current.readyState !== WebSocket.OPEN || !data.length) return
+          const first = data[0].time
+          const earlier = candles.filter(item => item.time < first)
+          const contiguous = earlier.at(-1)?.time === first - interval
+          candles = [...(contiguous ? earlier : []), ...data].slice(-960)
+          setData(candles)
+          chart.timeScale().scrollToRealTime()
+          loaded = true
+          delay = 1000
+          const newest = queued.at(-1)
+          if (newest && newest.sequence >= history.sequence) apply(newest)
+        } catch {
+          current.close()
+        }
+      }
+      current.onclose = () => {
+        window.clearTimeout(watchdog)
+        if (controller.signal.aborted) return
+        loaded = false
+        onStatus(false)
+        setStatus('Reconnecting')
+        retry = window.setTimeout(connect, delay + Math.random() * 300)
+        delay = Math.min(10000, delay * 2)
+      }
+    }
+    connect()
+
+    older.current = async () => {
+      const first = candles[0]?.time
+      if (!loaded || !first) return
+      setLoading(true)
+      setHistoryError('')
+      try {
+        const history = await api<History>(path + historyQuery(first), {
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
+        })
+        const data = history.candles
+        if (controller.signal.aborted || candles[0]?.time !== first) return
+        const view = chart.timeScale().getVisibleLogicalRange()
+        candles = [...data, ...candles]
+        setData(candles)
+        if (view) chart.timeScale().setVisibleLogicalRange({ from: view.from + data.length, to: view.to + data.length })
+      } catch {
+        if (!controller.signal.aborted) setHistoryError('Could not load older candles.')
+      } finally {
+        if (!controller.signal.aborted) setLoading(false)
+      }
+    }
+
+    return () => {
+      controller.abort()
+      window.clearTimeout(retry)
+      window.clearTimeout(watchdog)
+      ws?.close()
+      seriesRef.current = null
+      chart.remove()
+      onStatus(false)
+    }
+  }, [instrument.id, interval, onClock, onStatus])
+
+  useEffect(() => {
+    const collection = seriesRef.current
+    if (!collection) return
+    collection.candle.applyOptions({ visible: view === 'candle' })
+    collection.line.applyOptions({ visible: view === 'line' })
+    const series = collection[view]
+    const lines = predictions.filter(item => item.instrument === instrument.id && item.outcome === 'OPEN')
+      .slice(0, 5).map(item => series.createPriceLine({
+        price: item.entry / 100000,
+        color: item.direction === 'UP' ? '#31d6aa' : '#f47785',
+        lineWidth: 1,
+        lineStyle: LineStyle.Dashed,
+        axisLabelVisible: true,
+        title: 'Entry #' + item.id,
+      }))
+    return () => {
+      if (seriesRef.current === collection) lines.forEach(line => series.removePriceLine(line))
+    }
+  }, [instrument.id, interval, predictions, view])
+
+  const rising = last === undefined || open === undefined || last >= open
+  return (
+    <section className="chart-panel panel" ref={frame} aria-label="Simulated price chart">
+      <div className="chart-top">
+        <div>
+          <div className="chart-symbol">{instrument.name} <span className="tag">Simulated</span></div>
+          <div className={rising ? 'market-price positive' : 'market-price negative'}>
+            {last === undefined ? '—' : price(last, instrument.id)}
+          </div>
+        </div>
+        <div className="chart-tools">
+          <span className={status === 'Live' ? 'connection live' : 'connection'}><i />{status}</span>
+          <button className="icon-button" type="button" title="Toggle fullscreen" aria-label="Toggle chart fullscreen" onClick={() => {
+            if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
+            else void frame.current?.requestFullscreen().catch(() => {})
+          }}><Maximize size={17} /></button>
+        </div>
+      </div>
+      <div className="chart-canvas" ref={host} />
+      <div className="chart-foot">
+        <div className="chart-options">
+          <label><span className="sr-only">Candle interval</span>
+            <select aria-label="Candle interval" value={interval} onChange={event => {
+              setStatus('Connecting')
+              onStatus(false)
+              setLast(undefined)
+              setOpen(undefined)
+              setLoading(false)
+              setHistoryError('')
+              setInterval(Number(event.target.value))
+            }}>
+              {[1, 5, 15, 30, 60, 300].map(value => <option key={value} value={value}>{value < 60 ? value + 's' : value / 60 + 'm'}</option>)}
+            </select>
+          </label>
+          <label><span className="sr-only">Chart style</span>
+            <select aria-label="Chart style" value={view} onChange={event => setView(event.target.value === 'line' ? 'line' : 'candle')}>
+              <option value="candle">Candles</option><option value="line">Line</option>
+            </select>
+          </label>
+          <span>UTC</span>
+        </div>
+        {historyError && <span role="status">{historyError}</span>}
+        <button className="text-button" disabled={loading || status !== 'Live'} onClick={() => void older.current()}>
+          <RefreshCw size={13} /> {loading ? 'Loading…' : 'Load earlier'}
+        </button>
+      </div>
+    </section>
+  )
+}

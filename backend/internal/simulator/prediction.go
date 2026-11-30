@@ -1,0 +1,241 @@
+package simulator
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+type prediction struct {
+	ID          int64     `json:"id"`
+	Instrument  string    `json:"instrument"`
+	Direction   string    `json:"direction"`
+	Stake       int64     `json:"stake"`
+	Duration    int       `json:"duration"`
+	PayoutBPS   int       `json:"payoutBps"`
+	Entry       int64     `json:"entry"`
+	EntrySecond int64     `json:"entrySecond"`
+	ExpiresAt   time.Time `json:"expiresAt"`
+	Outcome     string    `json:"outcome"`
+	Exit        *int64    `json:"exit"`
+	ExitSecond  *int64    `json:"exitSecond"`
+	Credit      int64     `json:"credit"`
+}
+
+const predictionFields = `id,instrument,direction,stake,duration,payout_bps,entry,entry_second,expires_at,outcome,exit,exit_second,credit`
+
+type predictionInput struct {
+	Instrument string `json:"instrument"`
+	Direction  string `json:"direction"`
+	Stake      int64  `json:"stake"`
+	Duration   int    `json:"duration"`
+	RequestKey string `json:"requestKey"`
+}
+
+func (s *Service) listPredictions(w http.ResponseWriter, r *http.Request) error {
+	user, err := s.identity(r)
+	if err != nil {
+		return err
+	}
+	rows, err := s.db.Query(r.Context(), `SELECT `+predictionFields+` FROM simulator.predictions
+		WHERE account_id=$1 ORDER BY (outcome='OPEN') DESC,id DESC LIMIT 50`, user.ID)
+	if err != nil {
+		return err
+	}
+	items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[prediction])
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, items)
+	return nil
+}
+
+func (s *Service) placePrediction(w http.ResponseWriter, r *http.Request) error {
+	user, err := s.identity(r)
+	if err != nil {
+		return err
+	}
+	var input predictionInput
+	if err := readJSON(w, r, &input); err != nil {
+		return err
+	}
+	i, exists := findInstrument(input.Instrument)
+	var key pgtype.UUID
+	keyErr := key.Scan(input.RequestKey)
+	if !exists || keyErr != nil || !key.Valid || (input.Direction != "UP" && input.Direction != "DOWN") ||
+		input.Stake < 100 || input.Stake > 100_000 || (input.Duration != 15 && input.Duration != 30 && input.Duration != 60) {
+		return problem(400, "Select a market, direction, supported duration, and a stake between 1 and 1,000 units.")
+	}
+
+	ctx := r.Context()
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	// This lock serializes duplicate requests and concurrent debits for the account.
+	var balance int64
+	if err := tx.QueryRow(ctx, "SELECT balance FROM simulator.accounts WHERE id=$1 FOR UPDATE", user.ID).Scan(&balance); err != nil {
+		return err
+	}
+	rows, err := tx.Query(ctx, `SELECT `+predictionFields+` FROM simulator.predictions WHERE account_id=$1 AND request_key=$2`, user.ID, key)
+	if err != nil {
+		return err
+	}
+	prior, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[prediction])
+	if err == nil {
+		if prior.Instrument != input.Instrument || prior.Direction != input.Direction || prior.Stake != input.Stake || prior.Duration != input.Duration {
+			return problem(409, "That request key belongs to a different prediction.")
+		}
+		writeJSON(w, 200, prior)
+		return nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	if input.Stake > balance {
+		return problem(409, "Insufficient virtual balance.")
+	}
+	var enabled bool
+	var payout int
+	if err := tx.QueryRow(ctx, `SELECT enabled,payout_bps FROM simulator.instrument_policies
+		WHERE instrument=$1 FOR SHARE`, i.ID).Scan(&enabled, &payout); err != nil {
+		return err
+	}
+	if !enabled {
+		return problem(409, "This market is paused.")
+	}
+	var openCount int
+	if err := tx.QueryRow(ctx, "SELECT count(*) FROM simulator.predictions WHERE account_id=$1 AND outcome='OPEN'", user.ID).Scan(&openCount); err != nil {
+		return err
+	}
+	if openCount >= 20 {
+		return problem(409, "Wait for an open prediction to settle.")
+	}
+	at := s.now().UTC()
+	rows, err = tx.Query(ctx, `INSERT INTO simulator.predictions
+		(account_id,request_key,instrument,direction,stake,duration,payout_bps,entry,entry_second,expires_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING `+predictionFields,
+		user.ID, key, i.ID, input.Direction, input.Stake, input.Duration, payout, i.price(at.Unix()), at.Unix(),
+		at.Add(time.Duration(input.Duration)*time.Second))
+	if err != nil {
+		return err
+	}
+	created, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[prediction])
+	if err != nil {
+		return err
+	}
+	if err := postLedger(ctx, tx, user.ID, &created.ID, -input.Stake, "STAKE"); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	s.metrics.accepted.Add(1)
+	writeJSON(w, 201, created)
+	return nil
+}
+
+func postLedger(ctx context.Context, tx pgx.Tx, accountID int64, predictionID *int64, delta int64, kind string) error {
+	var balance, version int64
+	err := tx.QueryRow(ctx, `UPDATE simulator.accounts SET balance=balance+$1,version=version+1 WHERE id=$2
+		RETURNING balance,version`, delta, accountID).Scan(&balance, &version)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO simulator.ledger (account_id,version,kind,delta,balance,prediction_id)
+		VALUES ($1,$2,$3,$4,$5,$6)`, accountID, version, kind, delta, balance, predictionID)
+	return err
+}
+
+func result(p prediction, exit int64) (string, int64) {
+	if exit == p.Entry {
+		return "REFUND", p.Stake
+	}
+	if (p.Direction == "UP" && exit > p.Entry) || (p.Direction == "DOWN" && exit < p.Entry) {
+		return "WIN", p.Stake + p.Stake*int64(p.PayoutBPS)/10_000
+	}
+	return "LOSS", 0
+}
+
+func (s *Service) RunSettlement(ctx context.Context) {
+	ticker := time.NewTicker(500 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		if err := s.settleDue(ctx); err != nil && ctx.Err() == nil {
+			s.metrics.settlementErrors.Add(1)
+			log.Printf("settlement: %T: %v", err, err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func (s *Service) settleDue(ctx context.Context) error {
+	rows, err := s.db.Query(ctx, `SELECT id FROM simulator.predictions WHERE outcome='OPEN' AND expires_at<=$1
+		ORDER BY expires_at,id LIMIT 100`, s.now())
+	if err != nil {
+		return err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return err
+	}
+	var failures error
+	for _, id := range ids {
+		attempt, cancel := context.WithTimeout(ctx, 3*time.Second)
+		failures = errors.Join(failures, s.settleOne(attempt, id))
+		cancel()
+	}
+	return failures
+}
+
+func (s *Service) settleOne(ctx context.Context, id int64) error {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var accountID int64
+	var p prediction
+	err = tx.QueryRow(ctx, `SELECT account_id,instrument,direction,stake,payout_bps,entry,expires_at
+		FROM simulator.predictions WHERE id=$1 AND outcome='OPEN' AND expires_at<=$2 FOR UPDATE SKIP LOCKED`, id, s.now()).
+		Scan(&accountID, &p.Instrument, &p.Direction, &p.Stake, &p.PayoutBPS, &p.Entry, &p.ExpiresAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	i, ok := findInstrument(p.Instrument)
+	outcome, credit := "REFUND", p.Stake
+	var exit, second *int64
+	if ok {
+		tick := p.ExpiresAt.Unix()
+		price := i.price(tick)
+		exit, second = &price, &tick
+		outcome, credit = result(p, price)
+	}
+	_, err = tx.Exec(ctx, `UPDATE simulator.predictions SET outcome=$2,exit=$3,exit_second=$4,credit=$5,settled_at=$6 WHERE id=$1`,
+		id, outcome, exit, second, credit, s.now())
+	if err != nil {
+		return err
+	}
+	if err := postLedger(ctx, tx, accountID, &id, credit, outcome); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	s.metrics.settled.Add(1)
+	return nil
+}

@@ -1,0 +1,322 @@
+package simulator
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"errors"
+	"net/http"
+	"net/mail"
+	"strings"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"golang.org/x/crypto/argon2"
+)
+
+const openingBalance = 1_000_000
+const sessionLifetime = 12 * time.Hour
+
+type account struct {
+	ID      int64  `json:"-"`
+	Email   string `json:"email"`
+	Role    string `json:"role"`
+	Balance int64  `json:"balance"`
+	Version int64  `json:"version"`
+}
+
+type credentials struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+func (s *Service) acquireAuth() bool {
+	s.authMu.Lock()
+	defer s.authMu.Unlock()
+	now := s.now()
+	if now.Sub(s.authWindow) >= time.Minute {
+		s.authWindow, s.authCount = now, 0
+	}
+	if s.authCount >= 120 {
+		return false
+	}
+	select {
+	case s.authSlots <- struct{}{}:
+		s.authCount++
+		return true
+	default:
+		return false
+	}
+}
+
+func passwordKey(password string, salt []byte) []byte {
+	return argon2.IDKey([]byte(password), salt, 2, 32*1024, 1, 32)
+}
+
+func (s *Service) register(w http.ResponseWriter, r *http.Request) error {
+	var input credentials
+	if err := readJSON(w, r, &input); err != nil {
+		return err
+	}
+	email := strings.ToLower(strings.TrimSpace(input.Email))
+	address, err := mail.ParseAddress(email)
+	if err != nil || address.Address != email || len(email) > 254 || len(input.Password) < 12 || len(input.Password) > 128 {
+		return problem(400, "Enter a valid email address and a password of 12–128 characters.")
+	}
+	if !s.acquireAuth() {
+		return problem(429, "Too many authentication requests. Try again shortly.")
+	}
+	defer func() { <-s.authSlots }()
+	salt := make([]byte, 16)
+	if _, err := rand.Read(salt); err != nil {
+		return err
+	}
+	hash := base64.RawStdEncoding.EncodeToString(append(salt, passwordKey(input.Password, salt)...))
+	ctx := r.Context()
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var user account
+	err = tx.QueryRow(ctx, `INSERT INTO simulator.accounts (email, password_hash, balance)
+		VALUES ($1,$2,$3) RETURNING id,email,role,balance,version`, email, hash, openingBalance).
+		Scan(&user.ID, &user.Email, &user.Role, &user.Balance, &user.Version)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return problem(409, "An account already exists for that address.")
+		}
+		return err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO simulator.ledger (account_id,version,kind,delta,balance)
+		VALUES ($1,1,'OPENING',$2,$2)`, user.ID, openingBalance); err != nil {
+		return err
+	}
+	cookie, err := s.createSession(ctx, tx, user.ID)
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	http.SetCookie(w, cookie)
+	writeJSON(w, 201, user)
+	return nil
+}
+
+func (s *Service) login(w http.ResponseWriter, r *http.Request) error {
+	var input credentials
+	if err := readJSON(w, r, &input); err != nil {
+		return err
+	}
+	if len(input.Password) > 128 || len(input.Email) > 254 {
+		return problem(401, "Email or password is incorrect.")
+	}
+	if !s.acquireAuth() {
+		return problem(429, "Too many authentication requests. Try again shortly.")
+	}
+	defer func() { <-s.authSlots }()
+	ctx := r.Context()
+	var user account
+	var hash string
+	err := s.db.QueryRow(ctx, `SELECT id,email,role,balance,version,password_hash
+		FROM simulator.accounts WHERE email=$1`, strings.ToLower(strings.TrimSpace(input.Email))).
+		Scan(&user.ID, &user.Email, &user.Role, &user.Balance, &user.Version, &hash)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	saved, _ := base64.RawStdEncoding.DecodeString(hash)
+	if len(saved) != 48 {
+		saved = make([]byte, 48)
+	}
+	match := subtle.ConstantTimeCompare(passwordKey(input.Password, saved[:16]), saved[16:])
+	if err != nil || match != 1 {
+		return problem(401, "Email or password is incorrect.")
+	}
+	cookie, err := s.createSession(ctx, s.db, user.ID)
+	if err != nil {
+		return err
+	}
+	http.SetCookie(w, cookie)
+	writeJSON(w, 200, user)
+	return nil
+}
+
+func (s *Service) createSession(ctx context.Context, db interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}, id int64) (*http.Cookie, error) {
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		return nil, err
+	}
+	token := base64.RawURLEncoding.EncodeToString(key)
+	hash := sha256.Sum256([]byte(token))
+	expiry := s.now().Add(sessionLifetime)
+	if _, err := db.Exec(ctx, `INSERT INTO simulator.sessions (token_hash,account_id,expires_at)
+		VALUES ($1,$2,$3)`, hash[:], id, expiry); err != nil {
+		return nil, err
+	}
+	cookie := s.cookie(token)
+	cookie.Expires = expiry
+	cookie.MaxAge = int(sessionLifetime.Seconds())
+	return cookie, nil
+}
+
+func (s *Service) cookie(value string) *http.Cookie {
+	return &http.Cookie{Name: "simulator_session", Value: value, Path: "/", HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteStrictMode}
+}
+
+func (s *Service) logout(w http.ResponseWriter, r *http.Request) error {
+	if cookie, err := r.Cookie(s.cookie("").Name); err == nil {
+		hash := sha256.Sum256([]byte(cookie.Value))
+		if _, err := s.db.Exec(r.Context(), "DELETE FROM simulator.sessions WHERE token_hash=$1", hash[:]); err != nil {
+			return err
+		}
+	}
+	cookie := s.cookie("")
+	cookie.MaxAge = -1
+	http.SetCookie(w, cookie)
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (s *Service) identity(r *http.Request) (account, error) {
+	cookie, err := r.Cookie(s.cookie("").Name)
+	if err != nil {
+		return account{}, problem(401, "Sign in to continue.")
+	}
+	hash := sha256.Sum256([]byte(cookie.Value))
+	var user account
+	err = s.db.QueryRow(r.Context(), `SELECT a.id,a.email,a.role,a.balance,a.version
+		FROM simulator.sessions s JOIN simulator.accounts a ON a.id=s.account_id
+		WHERE s.token_hash=$1 AND s.expires_at>now()`, hash[:]).
+		Scan(&user.ID, &user.Email, &user.Role, &user.Balance, &user.Version)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return user, problem(401, "Sign in to continue.")
+	}
+	return user, err
+}
+
+func (s *Service) me(w http.ResponseWriter, r *http.Request) error {
+	user, err := s.identity(r)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, user)
+	return nil
+}
+
+type ledgerEntry struct {
+	Version int64     `json:"version"`
+	Kind    string    `json:"kind"`
+	Delta   int64     `json:"delta"`
+	Balance int64     `json:"balance"`
+	At      time.Time `json:"at"`
+}
+
+func (s *Service) ledger(w http.ResponseWriter, r *http.Request) error {
+	user, err := s.identity(r)
+	if err != nil {
+		return err
+	}
+	rows, err := s.db.Query(r.Context(), `SELECT version,kind,delta,balance,created_at FROM simulator.ledger
+		WHERE account_id=$1 ORDER BY version DESC LIMIT 50`, user.ID)
+	if err != nil {
+		return err
+	}
+	items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[ledgerEntry])
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, items)
+	return nil
+}
+
+func (s *Service) accountSocket(w http.ResponseWriter, r *http.Request) error {
+	user, err := s.identity(r)
+	if err != nil {
+		return err
+	}
+	if !s.acquireSocket() {
+		return problem(503, "Live connection capacity reached. Try again shortly.")
+	}
+	defer func() { <-s.wsSlots }()
+	conn, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return nil
+	}
+	defer conn.CloseNow()
+	ctx := conn.CloseRead(r.Context())
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	last := int64(0)
+	for {
+		if user.Version != last {
+			writeCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			err := wsjson.Write(writeCtx, conn, user)
+			cancel()
+			if err != nil {
+				return nil
+			}
+			last = user.Version
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+			checkCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			user, err = s.identity(r.WithContext(checkCtx))
+			cancel()
+			if err != nil {
+				return nil
+			}
+		}
+	}
+}
+
+func (s *Service) resetWallet(w http.ResponseWriter, r *http.Request) error {
+	user, err := s.identity(r)
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err := tx.QueryRow(ctx, "SELECT balance,version FROM simulator.accounts WHERE id=$1 FOR UPDATE", user.ID).
+		Scan(&user.Balance, &user.Version); err != nil {
+		return err
+	}
+	var open, onCooldown bool
+	err = tx.QueryRow(ctx, `SELECT
+		EXISTS (SELECT 1 FROM simulator.predictions WHERE account_id=$1 AND outcome='OPEN'),
+		EXISTS (SELECT 1 FROM simulator.ledger WHERE account_id=$1 AND kind='RESET' AND created_at > now()-interval '1 hour')`, user.ID).
+		Scan(&open, &onCooldown)
+	if err != nil {
+		return err
+	}
+	if open || onCooldown {
+		return problem(409, "Reset is available once per hour and requires all predictions to be settled.")
+	}
+	if user.Balance != openingBalance {
+		delta := openingBalance - user.Balance
+		if err := postLedger(ctx, tx, user.ID, nil, delta, "RESET"); err != nil {
+			return err
+		}
+		user.Balance = openingBalance
+		user.Version++
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	writeJSON(w, 200, user)
+	return nil
+}

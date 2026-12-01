@@ -198,8 +198,8 @@ function App() {
         <nav className="desk-rail" aria-label="Workspace sections">
           {([
             ['trade', 'Trade', ChartCandlestick],
-            ['wallet', 'Wallet activity', Wallet],
             ['positions', 'Trades', History],
+            ['wallet', 'Wallet activity', Wallet],
             ['info', 'Pair info', Info],
             ['security', 'Security', ShieldCheck],
           ] as const).filter(([key]) => key !== 'security' || account)

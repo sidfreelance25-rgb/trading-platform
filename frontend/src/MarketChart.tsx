@@ -88,7 +88,7 @@ export function MarketChart({ instrument, markets, predictions, onMarketChange, 
     })
     const precision = pricePrecision(instrument.id)
     const series = chart.addSeries(CandlestickSeries, {
-      upColor: '#51e4b5', downColor: '#ff8699', borderVisible: false, wickUpColor: '#51e4b5', wickDownColor: '#ff8699',
+      upColor: '#28e76b', downColor: '#ff4c4f', borderVisible: false, wickUpColor: '#28e76b', wickDownColor: '#ff4c4f',
       priceFormat: { type: 'price', precision, minMove: 10 ** -precision },
     })
     const line = chart.addSeries(LineSeries, {
@@ -97,7 +97,7 @@ export function MarketChart({ instrument, markets, predictions, onMarketChange, 
     })
     const priceFormat = { type: 'price' as const, precision, minMove: 10 ** -precision }
     const area = chart.addSeries(AreaSeries, { priceFormat, visible: false, lineColor: '#85bafe', topColor: '#598fe480', bottomColor: '#598fe405' })
-    const bar = chart.addSeries(BarSeries, { priceFormat, visible: false, upColor: '#51e4b5', downColor: '#ff8699' })
+    const bar = chart.addSeries(BarSeries, { priceFormat, visible: false, upColor: '#28e76b', downColor: '#ff4c4f' })
     seriesRef.current = { candle: series, line, area, bar }
     const linePoint = (item: Candle) => ({ time: item.time as UTCTimestamp, value: item.close / 100000 })
     const setData = (items: Candle[]) => {
@@ -258,7 +258,7 @@ export function MarketChart({ instrument, markets, predictions, onMarketChange, 
     const markers = createSeriesMarkers(series, points.sort((a, b) => a.time - b.time))
     const lines = openTrades      .slice(0, 5).map(item => series.createPriceLine({
         price: item.entry / 100000,
-        color: item.direction === 'UP' ? '#51e4b5' : '#ff8699',
+        color: item.direction === 'UP' ? '#28e76b' : '#ff4c4f',
         lineWidth: 1,
         lineStyle: LineStyle.Dashed,
         axisLabelVisible: true,

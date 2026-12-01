@@ -389,3 +389,25 @@ em{color:var(--teal);font-style:normal}
 @media (max-width: 820px) {
   .staff-console .policy-row { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
+
+.trade-screen .trade-panel {
+  background: #141c30;
+  border-radius: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.trade-panel .ticket-pair { background: #25314b; border-radius: 99px; padding: 5px 10px; }
+.trade-screen .stake-field { padding: 4px; border-radius: 12px; background: #1b2540; border-color: #364460; }
+.trade-screen .stake-field button { border: 0; border-radius: 8px; background: #10192b; }
+.trade-screen .stake-field input { text-align: center; font-size: 1.12rem; }
+.amount-presets { display: flex; gap: 5px; grid-column: 1/-1; }
+.amount-presets button { flex: 1; background: transparent; border: 1px solid #465571; border-radius: 8px; padding: 5px; color: #c4cee1; font-weight: 650; }
+.amount-presets button[aria-pressed=true] { color: #d7dbff; border-color: #94a0ff; background: #293255; }
+.ticket-estimate { grid-column: 1/-1; border: 1px dashed #52607c; border-radius: 12px; padding: 8px 10px; }
+.trade-screen .trade-directions button { border-radius: 12px; }
+.recent-trades .outcome { border-radius: 99px; }
+@media (min-width:701px) and (min-height:521px) {
+  .trade-screen .trade-panel { padding: 16px; gap: 10px; }
+  .trade-screen .trade-heading h2 { color: #eef2fc; font-size: 1.05rem; }
+  .trade-screen .stake-field button { width: 40px; min-height: 38px; }
+  .trade-screen .trade-directions button { min-height: 48px; }
+}

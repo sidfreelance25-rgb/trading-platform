@@ -227,20 +227,23 @@ function App() {
             </div>
             <label htmlFor="amount">Amount <span>Virtual units</span></label>
             <div className="stake-field">
-              <input id="amount" type="text" inputMode="decimal" value={stake} maxLength={8} onChange={event => setStake(event.target.value)} />
               <button onClick={() => setStake(String(Math.min(1000, Math.max(1, (Number(stake) || 0) - 5))))} aria-label="Decrease amount">−</button>
+              <input id="amount" type="text" inputMode="decimal" value={stake} maxLength={8} onChange={event => setStake(event.target.value)} />
               <button onClick={() => setStake(String(Math.min(1000, Math.max(1, (Number(stake) || 0) + 5))))} aria-label="Increase amount">+</button>
+            </div>
+            <div className="amount-presets" role="group" aria-label="Amount presets">
+              {[10, 25, 50, 100].map(amount => <button type="button" key={amount} aria-pressed={Number(stake) === amount} onClick={() => setStake(String(amount))}>{amount}</button>)}
             </div>
             <label htmlFor="duration">Duration <span>Seconds</span></label>
             <div className="stake-field duration-field">
-              <input id="duration" value={duration} readOnly />
               <button type="button" disabled={duration === minDuration} onClick={() => setDuration(value => Math.max(minDuration, value - 1))}
                 aria-label="Decrease duration">−</button>
+              <input id="duration" value={duration} readOnly />
               <button type="button" disabled={duration === maxDuration} onClick={() => setDuration(value => Math.min(maxDuration, value + 1))}
                 aria-label="Increase duration">+</button>
             </div>
-            <div className="quote"><span>Potential profit</span><strong className="positive">+{units(possibleProfit)}</strong></div>
-            <div className="quote fee"><span>Payout rate</span><span>{market ? (market.payoutBps / 100) + '%' : '—'}</span></div>
+            <div className="ticket-estimate"><div className="quote"><span>Potential profit</span><strong className="positive">+{units(possibleProfit)}</strong></div>
+            <div className="quote fee"><span>Payout rate</span><span>{market ? (market.payoutBps / 100) + '%' : '—'}</span></div></div>
             <div className="trade-directions">
               <button className="direction up" disabled={!canSubmit} onClick={() => void place('UP')}><ArrowUpRight size={18} /> Buy</button>
               <button className="direction down" disabled={!canSubmit} onClick={() => void place('DOWN')}><ArrowDownRight size={18} /> Sell</button>

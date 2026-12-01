@@ -417,3 +417,38 @@ em{color:var(--teal);font-style:normal}
   .trade-screen .trade-panel { max-height: none; }
   .recent-trades ul { max-height: min(12dvh, 88px); }
 }
+
+/* Use the chart canvas as the surface for the entire trading workspace. */
+.trade-screen {
+  --surface: #0b1422;
+  background: var(--surface);
+}
+.trade-screen :is(.topbar, .desk-rail, .panel, .chart-top, .chart-foot) {
+  background: var(--surface);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.trade-screen :is(.topbar-label, .balance, .market-select, .chart-options select,
+  .icon-button, .secondary-button, .stake-field, .stake-field button, .ticket-estimate,
+  .ticket-pair, .tag, .outcome, .recent-trades, .recent-trades header, .recent-trades li) {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.trade-screen .ticket-estimate { padding: 8px 0; }
+.trade-screen .ticket-pair, .trade-screen .recent-trade-result .outcome { padding-inline: 0; }
+.trade-screen .recent-trades { padding-top: 12px; }
+.trade-screen .desk-rail button[aria-pressed=true] {
+  background: transparent;
+  color: var(--teal);
+  box-shadow: none;
+}
+.trade-screen .trade-directions .direction,
+.trade-screen .topbar .primary-button { border: 0; border-radius: 4px; }
+.trade-screen .chart-panel:fullscreen { background: var(--surface); }
+.trade-screen :is(.stake-field button, .desk-rail button, .desk-rail a, .secondary-button, .icon-button):hover {
+  color: #fff;
+  background: #192639;
+}

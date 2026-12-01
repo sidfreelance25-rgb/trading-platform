@@ -126,6 +126,7 @@ em{color:var(--teal);font-style:normal}
   font-size: .7rem; white-space: normal;
 }
 .desk-rail .rail-account-start {margin-top:auto}
+.desk-rail .rail-mobile-only {display:none}
 .desk-rail :is(button,a):hover {color:var(--teal)}
 .trade-screen .chart-top {padding:6px 10px}
 .chart-quote {display:flex;align-items:center;gap:10px;min-width:0}
@@ -146,6 +147,9 @@ em{color:var(--teal);font-style:normal}
   .desk-rail {flex-direction:row;border:0;padding:0;border-top:1px solid var(--border)}
   .desk-rail :is(button,a) {flex:1;padding:3px;gap:2px;min-width:0;overflow-wrap:anywhere}
   .desk-rail .rail-account-start {margin-top:0}
+  .desk-rail .rail-desktop-only {display:none}
+  .desk-rail a.rail-mobile-only {display:flex}
+  .desk-rail span.rail-mobile-only {display:inline}
   .chart-quote {gap:6px}
   .trade-screen .trade-panel {display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;padding:7px;max-height:39dvh}
   .trade-panel .trade-heading,.trade-panel .ticket-pair,.trade-panel .quote.fee {display:none}

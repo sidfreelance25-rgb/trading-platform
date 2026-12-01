@@ -198,19 +198,21 @@ function App() {
         <nav className="desk-rail" aria-label="Workspace sections">
           {([
             ['trade', 'Trade', ChartCandlestick],
-            ['info', 'Pair info', Info],
-            ['positions', 'Trades', History],
             ['wallet', 'Wallet activity', Wallet],
+            ['positions', 'Trades', History],
+            ['info', 'Pair info', Info],
             ['security', 'Security', ShieldCheck],
           ] as const).filter(([key]) => key !== 'security' || account)
-            .map(([key, label, Icon]) => <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>
-              <Icon size={19}/><span>{label}</span>
+            .map(([key, label, Icon]) => <button key={key} className={key === 'security' ? 'rail-desktop-only' : undefined} aria-pressed={tab === key} onClick={() => setTab(key)}>
+              <Icon size={19}/><span className={key === 'wallet' || key === 'positions' ? 'rail-desktop-only' : undefined}>{label}</span>
+              {key === 'wallet' && <span className="rail-mobile-only">Wallet</span>}
+              {key === 'positions' && <span className="rail-mobile-only">Trade history</span>}
             </button>)}
-          {account?.role === 'admin' && <a href="/admin"><Settings size={19}/><span>Administration</span></a>}
-          {account && <>
-            <a className="rail-account-start" href="/profile"><UserRound size={19}/><span>My profile</span></a>
-            <button type="button" disabled={busy} onClick={() => void signOut()}><LogOut size={19}/><span>Sign out</span></button>
-          </>}
+          {account?.role === 'admin' && <a className="rail-desktop-only" href="/admin"><Settings size={19}/><span>Administration</span></a>}
+          <a className={account ? 'rail-account-start' : 'rail-mobile-only rail-account-start'} href="/profile">
+            <UserRound size={19}/><span className="rail-desktop-only">My profile</span><span className="rail-mobile-only">Profile</span>
+          </a>
+          {account && <button className="rail-desktop-only" type="button" disabled={busy} onClick={() => void signOut()}><LogOut size={19}/><span>Sign out</span></button>}
         </nav>
         <div className="terminal" hidden={tab !== 'trade'}>
           {market ? <MarketChart instrument={market} markets={markets} predictions={account ? predictions : []}

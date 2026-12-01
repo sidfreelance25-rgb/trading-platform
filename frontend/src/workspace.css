@@ -140,7 +140,7 @@ em{color:var(--teal);font-style:normal}
 .chart-quote .market-price {margin:0}
 .desk-rail button[aria-pressed=true] {background: #25382e; color: var(--teal)}
 .trade-screen .terminal,.trade-screen .history-panel {grid-area:work;min-height:0}
-.trade-screen .terminal {grid-template-columns:minmax(0,1fr) clamp(235px,21vw,320px);gap:8px}
+.trade-screen .terminal {grid-template-columns:minmax(0,1fr) clamp(225px,19.5vw,298px);gap:8px}
 .trade-screen [hidden] {display:none}
 .trade-screen .chart-panel {min-height:0;grid-template-rows:auto minmax(0,1fr) auto}
 .trade-screen .trade-panel {align-self:stretch;min-height:0;overflow:hidden;gap:6px;padding:10px}
@@ -412,7 +412,8 @@ em{color:var(--teal);font-style:normal}
 .trade-panel > :not(.recent-trades) { flex-shrink: 0; }
 .trade-panel .recent-trades { min-height: 0; display: flex; flex-direction: column; }
 .recent-trades header { flex: none; }
-.recent-trades ul { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.recent-trades ul { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.recent-trades ul::-webkit-scrollbar { display: none; }
 @media (max-width: 700px) {
   .trade-screen .trade-panel { max-height: none; }
   .recent-trades ul { max-height: min(12dvh, 88px); }

@@ -121,6 +121,14 @@ export function MarketChart({ instrument, markets, predictions, onMarketChange, 
     let loaded = false
     let delay = 1000
 
+    const timeScale = chart.timeScale()
+    const centerLiveCandle = () => {
+      const visibleBars = timeScale.width() / timeScale.options().barSpacing
+      if (visibleBars > 0) {
+        timeScale.scrollToPosition(visibleBars * 0.4, !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+      }
+    }
+
     const apply = (tick: MarketTick) => {
       if (tick.sequence < lastSequence || (receivedLiveTick && tick.sequence === lastSequence)) return
       if (lastSequence && tick.sequence > lastSequence + 1) {
@@ -140,6 +148,11 @@ export function MarketChart({ instrument, markets, predictions, onMarketChange, 
         line.update(linePoint(tick.candle))
         bar.update(plot(tick.candle))
         area.update(linePoint(tick.candle))
+      }
+      if (tail && tail.time !== tick.candle.time) {
+        const offset = timeScale.scrollPosition()
+        const visibleBars = timeScale.width() / timeScale.options().barSpacing
+        if (offset >= 0 && offset < visibleBars * 0.16) centerLiveCandle()
       }
       setOpen(tick.candle.open)
       setLast(tick.price)
@@ -173,7 +186,7 @@ export function MarketChart({ instrument, markets, predictions, onMarketChange, 
           const contiguous = earlier.at(-1)?.time === first - interval
           candles = [...(contiguous ? earlier : []), ...data].slice(-960)
           setData(candles)
-          chart.timeScale().scrollToRealTime()
+          if (!earlier.length && !contiguous && timeScale.scrollPosition() >= 0) centerLiveCandle()
           lastSequence = history.sequence
           loaded = true
           delay = 1000

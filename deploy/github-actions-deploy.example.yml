@@ -1,0 +1,39 @@
+# Example only — copy into .github/workflows/ when you are ready for CI/CD.
+# Does not run until you add the file under .github/workflows/ and configure secrets.
+name: Deploy trading-platform (isolated VPS)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "deploy/**"
+
+concurrency:
+  group: trading-platform-vps-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger remote deploy over SSH
+        env:
+          # Store the private key in GitHub Actions secrets. Never echo it.
+          SSH_PRIVATE_KEY: ${{ secrets.VPS_DEPLOY_SSH_KEY }}
+          SSH_HOST: ${{ secrets.VPS_DEPLOY_HOST }}
+          SSH_USER: ${{ secrets.VPS_DEPLOY_USER }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$(mktemp)"
+          printf '%s\n' "$SSH_PRIVATE_KEY" >"$key"
+          chmod 600 "$key"
+          ssh -i "$key" \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            "${SSH_USER}@${SSH_HOST}" \
+            'sudo /opt/trading-platform/shared/deploy/deploy.sh'
+          shred -u "$key" || rm -f "$key"

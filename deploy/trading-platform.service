@@ -1,0 +1,27 @@
+[Unit]
+Description=Trading Platform (isolated simulator API + static UI)
+Documentation=file:///opt/trading-platform/current/deploy/DEPLOYMENT.md
+After=network.target postgresql.service
+# Do not declare Requires= on Apache/MariaDB/Redis/AAPanel — this unit is independent.
+
+[Service]
+Type=simple
+User=trading
+Group=trading
+WorkingDirectory=/opt/trading-platform/current
+EnvironmentFile=/opt/trading-platform/shared/.env
+ExecStart=/opt/trading-platform/current/bin/api
+Restart=on-failure
+RestartSec=3
+# Hardening: no shared write access to AAPanel trees
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/trading-platform/shared/logs
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=true
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

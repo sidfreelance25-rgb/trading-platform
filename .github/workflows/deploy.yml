@@ -1,0 +1,79 @@
+name: Deploy to VPS
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "deploy/**"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "Branch to deploy on the VPS (usually main)"
+        required: true
+        default: main
+
+concurrency:
+  group: trading-platform-vps-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate required secrets
+        env:
+          VPS_DEPLOY_SSH_KEY: ${{ secrets.VPS_DEPLOY_SSH_KEY }}
+          VPS_DEPLOY_HOST: ${{ secrets.VPS_DEPLOY_HOST }}
+          VPS_DEPLOY_USER: ${{ secrets.VPS_DEPLOY_USER }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in VPS_DEPLOY_SSH_KEY VPS_DEPLOY_HOST VPS_DEPLOY_USER; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing GitHub Actions secret: ${name}"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "Add the secrets under Repo → Settings → Secrets and variables → Actions."
+            echo "See deploy/DEPLOYMENT_CREDENTIALS.md and deploy/CICD_SETUP.md."
+            exit 1
+          fi
+
+      - name: Deploy over restricted SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.VPS_DEPLOY_SSH_KEY }}
+          SSH_HOST: ${{ secrets.VPS_DEPLOY_HOST }}
+          SSH_USER: ${{ secrets.VPS_DEPLOY_USER }}
+          DEPLOY_BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.branch || github.ref_name }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$(mktemp)"
+          # Normalize possible literal \n from secret paste without echoing the key.
+          printf '%s\n' "$SSH_PRIVATE_KEY" | sed 's/\r$//' >"$key"
+          if ! grep -q 'BEGIN OPENSSH PRIVATE KEY\|BEGIN RSA PRIVATE KEY' "$key"; then
+            # Secret may have been stored with escaped newlines.
+            tr -d '\n' <"$key" | sed 's/\\n/\n/g' >"${key}.norm"
+            mv "${key}.norm" "$key"
+          fi
+          chmod 600 "$key"
+          ssh-keygen -y -f "$key" >/dev/null
+          known="$(mktemp)"
+          ssh-keyscan -t ed25519,rsa,ecdsa "$SSH_HOST" >"$known" 2>/dev/null
+          ssh -i "$key" \
+            -o IdentitiesOnly=yes \
+            -o UserKnownHostsFile="$known" \
+            -o StrictHostKeyChecking=yes \
+            -o BatchMode=yes \
+            -o ServerAliveInterval=15 \
+            "${SSH_USER}@${SSH_HOST}" \
+            "deploy BRANCH=${DEPLOY_BRANCH}"
+          shred -u "$key" 2>/dev/null || rm -f "$key"
+          rm -f "$known"

@@ -140,7 +140,7 @@ em{color:var(--teal);font-style:normal}
 .chart-quote .market-price {margin:0}
 .desk-rail button[aria-pressed=true] {background: #25382e; color: var(--teal)}
 .trade-screen .terminal,.trade-screen .history-panel {grid-area:work;min-height:0}
-.trade-screen .terminal {grid-template-columns:minmax(0,1fr) clamp(225px,19.5vw,298px);gap:8px}
+.trade-screen .terminal {grid-template-columns:minmax(0,1fr) clamp(215px,18.5vw,282px);gap:8px}
 .trade-screen [hidden] {display:none}
 .trade-screen .chart-panel {min-height:0;grid-template-rows:auto minmax(0,1fr) auto}
 .trade-screen .trade-panel {align-self:stretch;min-height:0;overflow:hidden;gap:6px;padding:10px}
@@ -272,7 +272,7 @@ em{color:var(--teal);font-style:normal}
 .trade-panel .quote.fee { margin-bottom: 0; }
 .trade-directions {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
 }
 .recent-trades {
@@ -396,8 +396,8 @@ em{color:var(--teal);font-style:normal}
   font-variant-numeric: tabular-nums;
 }
 .trade-panel .ticket-pair { background: #25314b; border-radius: 99px; padding: 5px 10px; }
-.trade-screen .stake-field { padding: 2px; border-radius: 12px; background: #1b2540; border-color: #364460; }
-.trade-screen .stake-field button { border: 0; border-radius: 8px; background: #10192b; }
+.trade-screen .stake-field { padding: 2px; border-radius: 6px; background: #162438; border: 1px solid #394b61; }
+.trade-screen .stake-field button { border: 0; border-radius: 4px; background: #203249; }
 .trade-screen .stake-field input { text-align: center; padding-block: 3px; font-size: 1rem; }
 .ticket-estimate { grid-column: 1/-1; border: 1px dashed #52607c; border-radius: 12px; padding: 8px 10px; }
 .trade-screen .trade-directions button { border-radius: 12px; }
@@ -430,9 +430,9 @@ em{color:var(--teal);font-style:normal}
   border-radius: 0;
   box-shadow: none;
 }
-.trade-screen .trade-panel { background: #111d2c; }
+.trade-screen .trade-panel { background: #111d2c; border-radius: 9px; }
 .trade-screen :is(.topbar-label, .balance, .market-select, .chart-options select,
-  .icon-button, .secondary-button, .stake-field, .stake-field button, .ticket-estimate,
+  .icon-button, .secondary-button, .ticket-estimate,
   .ticket-pair, .tag, .outcome, .recent-trades, .recent-trades header, .recent-trades li) {
   background: transparent;
   border: 0;

@@ -103,7 +103,14 @@ em{color:var(--teal);font-style:normal}
   height: 100dvh;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  background: #0c1318;
+  --surface: #141f30;
+  --raised: #20314a;
+  --border: #3e5069;
+  --muted: #bfcbda;
+  --teal: #c3f582;
+  --red: #ff98a8;
+  color: #f4f7ff;
+  background: #080f1a;
 }
 .trade-screen .topbar {min-height: 52px; padding: 6px 14px}
 .trade-screen .desk {
@@ -304,4 +311,43 @@ em{color:var(--teal);font-style:normal}
 @media (max-width: 700px), (max-height: 520px) {
   .trade-panel .stake-field button { width: 30px; }
   .recent-trades header button { min-height: 44px; }
+}
+
+.trade-screen .topbar,
+.trade-screen .chart-top {
+  background: linear-gradient(105deg, #1d3040, #121e30 65%);
+}
+.trade-screen .panel { overflow-wrap: break-word; }
+.trade-screen .market-select select {
+  width: 8rem;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.trade-screen .balance {
+  background: #192d29;
+  border-color: #506951;
+}
+.trade-screen .stake-field {
+  background: #0c1626;
+  border-color: #61758e;
+}
+.trade-screen .stake-field button { color: #e1eaf6; }
+.trade-screen .direction.up { background: #56e5b8; border-color: #86f3cf; color: #07281e; }
+.trade-screen .direction.down { background: #ff91a3; border-color: #ffb8c4; color: #340f1a; }
+.trade-screen .direction:hover:enabled { filter: brightness(1.08); }
+.trade-screen .desk-rail button[aria-pressed=true] {
+  background: #263d32;
+  color: #d5ffa3;
+  box-shadow: inset 3px 0 #b8ee77;
+  font-weight: 700;
+}
+.trade-screen :is(button, a, input, select):focus-visible {
+  outline: 2px solid #b6daff;
+  outline-offset: -2px;
+}
+@media (max-width: 700px) {
+  .trade-screen .desk-rail { background: #101b2a; }
+  .trade-screen .desk-rail button[aria-pressed=true] { box-shadow: inset 0 3px #b8ee77; }
+  .trade-screen .desk-rail :is(button,a) { min-height: 46px; }
+  .trade-screen .market-select select { width: 7rem; }
 }

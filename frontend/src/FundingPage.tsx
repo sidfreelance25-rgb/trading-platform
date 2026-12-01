@@ -27,7 +27,7 @@ export function FundingPage({ mode }: { mode: 'deposit' | 'withdraw' }) {
     const controller = new AbortController()
     api<Account>('/me', {
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
-    }).then(setAccount).catch(failure => {
+    }).then(user => { if (user.role === 'admin') location.replace('/admin'); else setAccount(user) }).catch(failure => {
       if (!controller.signal.aborted && (!(failure instanceof APIError) || failure.status !== 401)) {
         setError(errorText(failure))
       }
@@ -59,7 +59,7 @@ export function FundingPage({ mode }: { mode: 'deposit' | 'withdraw' }) {
         <aside className="funding-panel funding-summary" aria-labelledby="funding-balance">
           <h2 id="funding-balance"><Wallet size={18} /> Account balances</h2>
           <dl>
-            <div><dt>Demo balance</dt><dd>{loading ? 'Loading…' : account ? units(account.balance) : '—'}</dd>
+            <div><dt>{account?.email.endsWith('@guest.invalid') ? 'Demo balance' : 'Wallet balance'}</dt><dd>{loading ? 'Loading…' : account ? units(account.balance) : '—'}</dd>
               {account && <small>Virtual units</small>}</div>
             <div><dt>Cash balance</dt><dd>—</dd><small>Cash wallet unavailable</small></div>
             {!deposit && <div><dt>Available for withdrawal</dt><dd>—</dd></div>}

@@ -401,6 +401,9 @@ func (s *Service) resetWallet(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if user.Role != "user" {
+		return problem(403, "Customer account required.")
+	}
 	ctx := r.Context()
 	tx, err := s.db.Begin(ctx)
 	if err != nil {

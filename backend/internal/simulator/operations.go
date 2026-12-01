@@ -124,15 +124,20 @@ func (s *Service) customers(w http.ResponseWriter, r *http.Request) error {
 	query := r.URL.Query()
 	search := strings.TrimSpace(query.Get("q"))
 	status := query.Get("status")
+	kind := query.Get("kind")
+	if kind != "" && kind != "guest" && kind != "registered" {
+		return problem(400, "Invalid customer type.")
+	}
 	if len(search) > 254 || (status != "" && status != "active" && status != "suspended" && status != "deleted") {
 		return problem(400, "Invalid search or account status.")
 	}
 	rows, err := s.db.Query(r.Context(), `SELECT a.id,a.email,a.role,a.balance,a.suspended,a.deleted_at IS NOT NULL,
 		a.balance=(SELECT COALESCE(sum(l.delta),0) FROM simulator.ledger l WHERE l.account_id=a.id)
-		FROM simulator.accounts a WHERE a.id>$1
+		FROM simulator.accounts a WHERE a.role='user' AND a.id>$1
 		AND ($2='' OR strpos(a.email,lower($2))>0 OR a.id::text=$2)
-		AND ($3='' OR $3='active' AND NOT a.suspended OR $3='suspended' AND a.suspended AND a.deleted_at IS NULL OR $3='deleted' AND a.deleted_at IS NOT NULL)
-		ORDER BY a.id LIMIT 26`, after, search, status)
+		AND ($3='' OR $3='active' AND NOT a.suspended AND a.deleted_at IS NULL OR $3='suspended' AND a.suspended AND a.deleted_at IS NULL OR $3='deleted' AND a.deleted_at IS NOT NULL)
+		AND ($4='' OR ($4='guest') = (a.email LIKE '%@guest.invalid'))
+		ORDER BY a.id LIMIT 26`, after, search, status, kind)
 	if err != nil {
 		return err
 	}
@@ -244,7 +249,7 @@ func (s *Service) overview(w http.ResponseWriter, r *http.Request) error {
 	var customers, suspended, open, overdue int64
 	err := s.db.QueryRow(r.Context(), `SELECT
 		(SELECT count(*) FROM simulator.accounts WHERE role='user'),
-		(SELECT count(*) FROM simulator.accounts WHERE suspended),
+		(SELECT count(*) FROM simulator.accounts WHERE role='user' AND suspended AND deleted_at IS NULL),
 		(SELECT count(*) FROM simulator.predictions WHERE outcome='OPEN'),
 		(SELECT count(*) FROM simulator.predictions WHERE outcome='OPEN' AND expires_at < now()-interval '2 seconds')`).
 		Scan(&customers, &suspended, &open, &overdue)

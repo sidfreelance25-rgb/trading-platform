@@ -51,3 +51,11 @@ export const price = (value: number, instrument: string) => (value / 100000).toF
 export function errorText(error: unknown) {
   return error instanceof Error && error.name !== 'TimeoutError' ? error.message : 'The request timed out. Please try again.'
 }
+
+export function requestId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6] & 15) | 64
+  bytes[8] = (bytes[8] & 63) | 128
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
+  return [hex.slice(0,8), hex.slice(8,12), hex.slice(12,16), hex.slice(16,20), hex.slice(20)].join('-')
+}

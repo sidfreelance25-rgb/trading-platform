@@ -60,6 +60,9 @@ func (s *Service) placePrediction(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return err
 	}
+	if user.Role != "user" {
+		return problem(403, "Customer account required.")
+	}
 	var input predictionInput
 	if err := readJSON(w, r, &input); err != nil {
 		return err

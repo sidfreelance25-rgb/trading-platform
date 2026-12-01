@@ -71,7 +71,7 @@ export function AuthPage({register, admin = false}:{register:boolean; admin?:boo
       location.assign(admin ? '/admin' : register ? '/trade' : target)
     } catch(failure){setError(errorText(failure));setBusy(false)}
   }
-  return <>{admin ? <header className="site-head"><Brand/><a className="secondary-button" href="/login">Customer sign-in</a></header> : <Header/>}<main className="auth-layout"><aside className="auth-aside"><div className="eyebrow"><i/> Practice workspace</div><h2>Your markets.<br/><em>Your terminal.</em></h2><p>Keep your predictions, wallet history, and active sessions together in one account.</p><MarketPreview/></aside>
+  return <>{admin ? <header className="site-head"><Brand/><a className="secondary-button" href="/login">Customer sign-in</a></header> : <Header/>}<main className={admin ? "admin-auth" : "auth-layout"}>{!admin && <aside className="auth-aside"><div className="eyebrow"><i/> Practice workspace</div><h2>Your markets.<br/><em>Your terminal.</em></h2><p>Keep your predictions, wallet history, and active sessions together in one account.</p><MarketPreview/></aside>}
     <section className="form-card">{!admin && <nav className="switcher"><a aria-current={!register?'page':undefined} href="/login">Sign in</a><a aria-current={register?'page':undefined} href="/register">Sign up</a></nav>}
     <h1>{admin ? 'Administrator sign-in' : register ? 'Create an account' : 'Welcome back'}</h1><p>{admin ? 'Enter your administrator email and password.' : register ? 'Start a fresh wallet with 10,000 virtual units.' : 'Sign in to return to your trading workspace.'}</p>
     <form onSubmit={submit}><label>Email address<input type="email" required name="email" autoComplete="email" maxLength={254} placeholder="you@example.com"/></label>
@@ -83,7 +83,7 @@ export function AuthPage({register, admin = false}:{register:boolean; admin?:boo
 
 export function Profile() {
   const [account,setAccount]=useState<Account>(),[error,setError]=useState('')
-  useEffect(()=>{api<Account>('/me').then(setAccount).catch(e=>{if(e instanceof APIError && e.status===401)location.replace('/login');else setError(errorText(e))})},[])
+  useEffect(()=>{api<Account>('/me').then(user => { if (user.role === 'admin') location.replace('/admin'); else setAccount(user) }).catch(e=>{if(e instanceof APIError && e.status===401)location.replace('/login');else setError(errorText(e))})},[])
   const guest=account?.email.endsWith('@guest.invalid')
   return <><header className="site-head"><Brand/><a className="secondary-button" href="/trade"><PanelsTopLeft size={15}/> Trading terminal</a></header>
     <main className="profile"><div className="eyebrow"><Fingerprint size={17}/> Account workspace</div><h1>My profile</h1>{error && <p role="alert">{error}</p>}{account ? <>
@@ -92,7 +92,7 @@ export function Profile() {
       <a className="secondary-button" href="/login">Sign in</a>
       <a className="primary-button" href="/register">Sign up <ArrowUpRight size={15}/></a>
     </div>}</section>
-    <section><Wallet/><h2>Demo balance</h2><strong>{units(account.balance)}</strong><p>Virtual units</p></section></div><AccountSessions/>
+    <section><Wallet/><h2>{account?.email.endsWith('@guest.invalid') ? 'Demo balance' : 'Wallet balance'}</h2><strong>{units(account.balance)}</strong><p>Virtual units</p></section></div><AccountSessions/>
     <nav className="profile-funding" aria-label="Wallet funding">
       <a className="primary-button" href="/wallet/deposit">Deposit</a>
       <a className="secondary-button" href="/wallet/withdraw">Withdrawal</a>

@@ -5,7 +5,7 @@ import { AdminPage } from './AdminPage'
 import { FundingPage } from './FundingPage'
 import { AccountSessions } from './Operations'
 import { MarketChart } from './MarketChart'
-import { api, APIError, errorText, price, socket, units, type Account, type Instrument, type LedgerEntry, type Prediction } from './api'
+import { requestId, api, APIError, errorText, price, socket, units, type Account, type Instrument, type LedgerEntry, type Prediction } from './api'
 import { Landing, Brand, AuthPage, Profile, DemoButton } from './Pages'
 import './styles.css'
 import './workspace.css'
@@ -48,7 +48,7 @@ function App() {
   useEffect(() => {
     void loadMarkets()
     const controller = new AbortController()
-    api<Account>('/me', { signal: controller.signal }).then(setAccount).catch(error => {
+    api<Account>('/me', { signal: controller.signal }).then(user => { if (user.role === 'admin') location.replace('/admin'); else setAccount(user) }).catch(error => {
       if (!controller.signal.aborted && (!(error instanceof APIError) || error.status !== 401)) setAccountError(errorText(error))
     })
     const timer = window.setInterval(() => { void loadMarkets() }, 15000)
@@ -125,7 +125,7 @@ function App() {
     const input = { instrument: market.id, direction, duration, stake: minor }
     const payload = JSON.stringify(input)
     if (pending.current?.payload !== payload || pending.current.email !== account.email) {
-      pending.current = { payload, key: crypto.randomUUID(), email: account.email }
+      pending.current = { payload, key: requestId(), email: account.email }
     }
     setBusy(true)
     setMessage(undefined)
@@ -181,7 +181,7 @@ function App() {
         <Brand/><span className="topbar-label">Trading workspace</span>
         <div className="account-tools">
           {account ? <>
-            <div className="balance"><Wallet size={17} /><span><small>Demo balance</small><strong>{units(account.balance)}</strong></span></div>
+            <div className="balance"><Wallet size={17} /><span><small>{account?.email.endsWith('@guest.invalid') ? 'Demo balance' : 'Wallet balance'}</small><strong>{units(account.balance)}</strong></span></div>
             <div className="funding-actions header-funding">
               <a className="primary-button" href="/wallet/deposit">Deposit</a>
               <a className="secondary-button" href="/wallet/withdraw">Withdrawal</a>

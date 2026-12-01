@@ -5,7 +5,10 @@ import { AuthPage, Brand } from './Pages'
 import { api, APIError, errorText, price, units, type Account, type Instrument } from './api'
 
 const sections = {
+  overview: 'Overview',
   users: 'Users',
+  create: 'Add user',
+  restrictions: 'Access audit',
   transactions: 'Wallet transactions',
   trades: 'Trade transactions',
   actions: 'Admin activity',
@@ -28,7 +31,7 @@ type HistoryRecord = {
 export function AdminPage() {
   const [access, setAccess] = useState<'loading' | 'signed-out' | 'denied' | 'allowed' | 'error'>('loading')
   const [error, setError] = useState('')
-  const [section, setSection] = useState<Section>('users')
+  const [section, setSection] = useState<Section>('overview')
   const [customer, setCustomer] = useState<Customer>()
   const [markets, setMarkets] = useState<Instrument[]>([])
   useEffect(() => {
@@ -53,7 +56,7 @@ export function AdminPage() {
 
   if (access === 'signed-out') return <AuthPage register={false} admin />
   return <>
-    <header className="site-head"><Brand/><a className="secondary-button" href="/trade">Trading terminal</a></header>
+    <header className="site-head"><Brand/>{access === 'allowed' && <button className="secondary-button" onClick={async () => { try { await api('/auth/logout', {method:'POST', body:'{}'}); location.replace('/admin/login') } catch (failure) {setError(errorText(failure))} }}>Sign out</button>}</header>
     <main className="staff-console">
       <h1>Administration</h1>
       {access === 'loading' && <p role="status">Checking access…</p>}
@@ -63,14 +66,14 @@ export function AdminPage() {
       </>}
       {error && <p role="alert">{error}</p>}
       {access === 'allowed' && <>
-        <nav aria-label="Admin sections" className="history-tabs">
+        <nav aria-label="Admin sections" className="staff-nav">
           {(Object.keys(sections) as Section[]).map(key => (
             <button key={key} aria-pressed={section === key} onClick={() => { setCustomer(undefined); setError(''); setSection(key) }}>
               {sections[key]}
             </button>
           ))}
         </nav>
-        {section === 'users' ? <AdminOperations onHistory={(user, view) => { setCustomer(user); setSection(view) }} /> :
+        {(section === 'users' || section === 'overview' || section === 'create' || section === 'restrictions') ? <AdminOperations key={section} mode={section} onHistory={(user, view) => { setCustomer(user); setSection(view) }} /> :
           section === 'markets' ? <AdminPanel markets={markets} onChange={value => setMarkets(items => items.map(item => item.id === value.id ? value : item))} /> :
           <AdminHistory key={section + (customer?.id ?? '')} view={section} customer={customer} clearCustomer={() => setCustomer(undefined)} />}
       </>}

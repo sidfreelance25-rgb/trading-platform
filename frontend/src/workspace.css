@@ -351,3 +351,21 @@ em{color:var(--teal);font-style:normal}
   .trade-screen .desk-rail :is(button,a) { min-height: 46px; }
   .trade-screen .market-select select { width: 7rem; }
 }
+
+.staff-console { grid-template-columns: 190px minmax(0, 1fr); align-items: start; }
+.staff-console > :is(h1,p,div) { grid-column: 1 / -1; }
+.staff-nav { display: grid; gap: 4px; padding: 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.staff-nav button { text-align: left; border: 0; border-radius: 6px; background: transparent; padding: 12px; color: var(--muted); font-weight: 650; }
+.staff-nav button[aria-pressed=true] { color: #d5ffa3; background: #283c32; }
+.staff-console .admin-panel { min-width: 0; background: var(--surface); padding: clamp(14px, 2vw, 28px); }
+.staff-console .operations-stats { display: grid; grid-template-columns: repeat(auto-fit,minmax(115px,1fr)); }
+.staff-console .operations-stats div { background: #0e1721; padding: 12px; border-radius: 8px; }
+.staff-console form { padding: 12px; background: #101820; border-radius: 8px; align-items: end; }
+.staff-console form label { display: grid; }
+.staff-console summary { cursor: pointer; color: var(--teal); }
+.staff-console .admin-row-actions { display: grid; margin-top: 6px; }
+@media (max-width: 740px) {
+  .staff-console { grid-template-columns: minmax(0,1fr); }
+  .staff-nav { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+.admin-auth { width: min(100%, 460px); margin: 8vh auto; padding: 16px; }

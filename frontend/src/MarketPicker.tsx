@@ -5,7 +5,7 @@ import type { Instrument } from './api'
 const groups = {currencies:'Currencies', crypto:'Crypto', commodities:'Commodities', stocks:'Stocks'} as const
 const normalize = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, '')
 
-const flags = import.meta.glob<string>('./assets/flags/*.svg', { eager: true, query: '?url', import: 'default' })
+const flags = import.meta.glob<string>('./assets/flags/*.svg', { eager: true, query: '?no-inline', import: 'default' })
 
 function PairFlags({ market }: { market: Instrument }) {
   if ((market.category ?? 'currencies') !== 'currencies') return null

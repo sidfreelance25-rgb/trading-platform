@@ -215,7 +215,7 @@ function App() {
           {account && <button className="rail-desktop-only" type="button" disabled={busy} onClick={() => void signOut()}><LogOut size={19}/><span>Sign out</span></button>}
         </nav>
         <div className="terminal" hidden={tab !== 'trade'}>
-          {market ? <MarketChart instrument={market} markets={markets} predictions={account ? predictions : []}
+          {market ? <MarketChart pinOwner={account?.email ?? "visitor"} instrument={market} markets={markets} predictions={account ? predictions : []}
             onMarketChange={id => { setLive(false); setMarketId(id) }} onStatus={setLive} onClock={onClock} /> :
             <section className="panel market-empty"><p role="status">{marketError || 'Loading markets…'}</p>
               {marketError && <button className="secondary-button" onClick={() => void loadMarkets()}>Retry</button>}

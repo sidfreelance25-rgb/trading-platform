@@ -8,21 +8,24 @@ import (
 )
 
 type policy struct {
-	Instrument   string `json:"id"`
-	Name         string `json:"name"`
-	Category     string `json:"category"`
-	Enabled      bool   `json:"enabled"`
-	PayoutBPS    int    `json:"payoutBps"`
-	Source       string `json:"source"`
-	ModelVersion string `json:"modelVersion"`
+	Change24h    float64 `json:"change24h"`
+	Instrument   string  `json:"id"`
+	Name         string  `json:"name"`
+	Category     string  `json:"category"`
+	Enabled      bool    `json:"enabled"`
+	PayoutBPS    int     `json:"payoutBps"`
+	Source       string  `json:"source"`
+	ModelVersion string  `json:"modelVersion"`
 }
 
-func (i instrument) policy(enabled bool, payoutBPS int) policy {
+func (i instrument) policy(enabled bool, payoutBPS int, second int64) policy {
 	category := i.Category
 	if category == "" {
 		category = "currencies"
 	}
+	previous := i.price(second - 86400)
 	return policy{
+		Change24h:  100 * float64(i.price(second)-previous) / float64(previous),
 		Instrument: i.ID, Name: i.Name, Category: category, Enabled: enabled, PayoutBPS: payoutBPS,
 		Source: otcSource, ModelVersion: i.ModelVersion,
 	}
@@ -35,6 +38,7 @@ func (s *Service) listInstruments(w http.ResponseWriter, r *http.Request) error 
 	}
 	defer rows.Close()
 	items := make([]policy, 0, len(instruments))
+	second := s.now().Unix()
 	for rows.Next() {
 		var id string
 		var enabled bool
@@ -43,7 +47,7 @@ func (s *Service) listInstruments(w http.ResponseWriter, r *http.Request) error 
 			return err
 		}
 		if i, ok := findInstrument(id); ok && i.isOTC() {
-			items = append(items, i.policy(enabled, payoutBPS))
+			items = append(items, i.policy(enabled, payoutBPS, second))
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -104,7 +108,7 @@ func (s *Service) changePolicy(w http.ResponseWriter, r *http.Request) error {
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
-	writeJSON(w, 200, i.policy(*input.Enabled, input.PayoutBPS))
+	writeJSON(w, 200, i.policy(*input.Enabled, input.PayoutBPS, s.now().Unix()))
 	return nil
 }
 

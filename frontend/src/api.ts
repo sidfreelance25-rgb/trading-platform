@@ -1,6 +1,7 @@
-export type InstrumentCategory = 'currencies' | 'crypto' | 'commodities'
+export type InstrumentCategory = 'currencies' | 'crypto' | 'commodities' | 'stocks'
 
 export type Instrument = {
+  change24h?: number
   category?: InstrumentCategory
   id: string; name: string; enabled: boolean; payoutBps: number; source: string; modelVersion: string;
 }

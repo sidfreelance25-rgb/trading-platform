@@ -11,6 +11,7 @@ import (
 	"net/mail"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
@@ -31,6 +32,7 @@ type account struct {
 }
 
 type credentials struct {
+	Name     string `json:"name"`
 	Email    string `json:"email"`
 	Password string `json:"password"`
 }
@@ -67,14 +69,18 @@ func (s *Service) register(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return s.openAccount(w, r, email, input.Password)
+	name := strings.TrimSpace(input.Name)
+	if name == "" || utf8.RuneCountInString(name) > 100 {
+		return problem(400, "Enter a name of up to 100 characters.")
+	}
+	return s.openAccount(w, r, email, input.Password, name)
 }
 
 func validateCredentials(input credentials) (string, error) {
 	email := strings.ToLower(strings.TrimSpace(input.Email))
 	address, err := mail.ParseAddress(email)
-	if strings.HasSuffix(email, "@guest.invalid") || err != nil || address.Address != email || len(email) > 254 || len(input.Password) < 12 || len(input.Password) > 128 {
-		return "", problem(400, "Enter a valid email address and a password of 12–128 characters.")
+	if strings.HasSuffix(email, "@guest.invalid") || err != nil || address.Address != email || len(email) > 254 || utf8.RuneCountInString(input.Password) < 6 || len(input.Password) > 128 {
+		return "", problem(400, "Enter a valid email address and a password of 6–128 characters.")
 	}
 	return email, nil
 }
@@ -89,10 +95,10 @@ func (s *Service) demo(w http.ResponseWriter, r *http.Request) error {
 	if !errors.As(err, &failure) || failure.code != 401 {
 		return err
 	}
-	return s.openAccount(w, r, strings.ToLower(rand.Text())+"@guest.invalid", rand.Text())
+	return s.openAccount(w, r, strings.ToLower(rand.Text())+"@guest.invalid", rand.Text(), "")
 }
 
-func (s *Service) openAccount(w http.ResponseWriter, r *http.Request, email, password string) error {
+func (s *Service) openAccount(w http.ResponseWriter, r *http.Request, email, password, name string) error {
 	if !s.acquireAuth() {
 		return problem(429, "Too many authentication requests. Try again shortly.")
 	}
@@ -103,7 +109,7 @@ func (s *Service) openAccount(w http.ResponseWriter, r *http.Request, email, pas
 		return err
 	}
 	defer tx.Rollback(ctx)
-	user, err := insertAccount(ctx, tx, email, password)
+	user, err := insertAccount(ctx, tx, email, password, name)
 	if err != nil {
 		return err
 	}
@@ -119,15 +125,15 @@ func (s *Service) openAccount(w http.ResponseWriter, r *http.Request, email, pas
 	return nil
 }
 
-func insertAccount(ctx context.Context, tx pgx.Tx, email, password string) (account, error) {
+func insertAccount(ctx context.Context, tx pgx.Tx, email, password, name string) (account, error) {
 	salt := make([]byte, 16)
 	if _, err := rand.Read(salt); err != nil {
 		return account{}, err
 	}
 	hash := base64.RawStdEncoding.EncodeToString(append(salt, passwordKey(password, salt)...))
 	var user account
-	err := tx.QueryRow(ctx, `INSERT INTO simulator.accounts (email, password_hash, balance)
-		VALUES ($1,$2,$3) RETURNING id,email,role,balance,version`, email, hash, openingBalance).
+	err := tx.QueryRow(ctx, `INSERT INTO simulator.accounts (email, password_hash, balance, name)
+		VALUES ($1,$2,$3,$4) RETURNING id,email,role,balance,version`, email, hash, openingBalance, name).
 		Scan(&user.ID, &user.Email, &user.Role, &user.Balance, &user.Version)
 	if err != nil {
 		var pgErr *pgconn.PgError

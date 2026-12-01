@@ -79,6 +79,7 @@ try {
   await page.getByText('Live', { exact: true }).waitFor()
 
   await page.goto(base + '/register')
+  await page.getByLabel('Full name').fill('Browser tester')
   await page.getByLabel('Email').fill(email)
   await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Create account', exact: true }).click()
@@ -187,7 +188,7 @@ try {
       await page.getByLabel('Reason', { exact: true }).fill('Browser operations check')
       await page.getByRole('button', { name: 'Confirm' }).click()
       await row.getByText('Suspended', { exact: true }).waitFor()
-      const reservedEmail = await customerContext.request.post(base + '/api/v1/auth/register', { data: { email: customer, password } })
+      const reservedEmail = await customerContext.request.post(base + '/api/v1/auth/register', { data: { name: 'Browser tester', email: customer, password } })
       assert.equal(reservedEmail.status(), 409)
       await page.getByRole('button', {name: 'Access audit'}).click()
       await page.getByText(new RegExp(customer + ' suspended by')).waitFor()
@@ -230,7 +231,7 @@ try {
         try {
           const newPassword = 'replacement-' + crypto.randomUUID()
           const signup = await context.request.post(base + '/api/v1/auth/register', {
-            data: { email: address.toUpperCase(), password: newPassword },
+            data: { name: 'Browser tester', email: address.toUpperCase(), password: newPassword },
           })
           assert.equal(signup.status(), 201)
           assert.equal((await signup.json()).balance, 1_000_000)
@@ -258,7 +259,7 @@ try {
       const owner = 'self-delete-' + crypto.randomUUID() + '@example.com'
       const ownerContext = await browser.newContext()
       try {
-        const signup = await ownerContext.request.post(base + '/api/v1/auth/register', { data: { email: owner, password } })
+        const signup = await ownerContext.request.post(base + '/api/v1/auth/register', { data: { name: 'Browser tester', email: owner, password } })
         assert.equal(signup.status(), 201)
         const trade = await ownerContext.request.post(base + '/api/v1/predictions', {
           data: { instrument: 'EURUSD-OTC', direction: 'UP', duration: 5, stake: 500, requestKey: crypto.randomUUID() },

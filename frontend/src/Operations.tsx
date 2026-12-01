@@ -125,7 +125,7 @@ export function AdminOperations({ mode, onHistory }: { mode: 'users' | 'overview
     </form>}
     {mode === 'create' && <form onSubmit={event => void create(event)}>
       <label>Email <input type="email" name="email" required maxLength={254} /></label>
-      <label>Initial password <input type="password" name="password" autoComplete="new-password" required minLength={12} maxLength={128} /></label>
+      <label>Initial password <input type="password" name="password" autoComplete="new-password" required minLength={6} maxLength={128} /></label>
       <button className="primary-button" disabled={saving}>Create user</button>
     </form>}
     {mode === 'users' && customers?.customers.length === 0 && <p>No matching users.</p>}

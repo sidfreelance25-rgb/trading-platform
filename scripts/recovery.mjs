@@ -35,7 +35,7 @@ try {
   await start()
   const signup = await fetch(base + '/api/v1/auth/register', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: 'restart-' + crypto.randomUUID() + '@example.com', password: 'demo-' + crypto.randomUUID() }),
+    body: JSON.stringify({ name: 'Recovery tester', email: 'restart-' + crypto.randomUUID() + '@example.com', password: 'demo-' + crypto.randomUUID() }),
   })
   assert.equal(signup.status, 201)
   const cookie = signup.headers.get('set-cookie').split(';')[0]

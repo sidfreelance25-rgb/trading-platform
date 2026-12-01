@@ -24,7 +24,7 @@ async function register() {
   const email = 'smoke-' + crypto.randomUUID() + '@example.com'
   const password = 'demo-' + crypto.randomUUID()
   const response = await request('/auth/register', { method: 'POST', body: {
-    email, password,
+    name: "Smoke tester", email, password,
   } })
   assert.equal(response.status, 201)
   assert.equal(response.value.balance, 1_000_000)

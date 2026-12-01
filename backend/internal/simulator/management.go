@@ -34,7 +34,7 @@ func (s *Service) createCustomer(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	user, err := insertAccount(ctx, tx, email, input.Password)
+	user, err := insertAccount(ctx, tx, email, input.Password, "")
 	if err != nil {
 		return err
 	}

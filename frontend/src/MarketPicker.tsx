@@ -5,6 +5,18 @@ import type { Instrument } from './api'
 const groups = {currencies:'Currencies', crypto:'Crypto', commodities:'Commodities', stocks:'Stocks'} as const
 const normalize = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, '')
 
+const flags = import.meta.glob<string>('./assets/flags/*.svg', { eager: true, query: '?url', import: 'default' })
+
+function PairFlags({ market }: { market: Instrument }) {
+  if ((market.category ?? 'currencies') !== 'currencies') return null
+  const currencies = market.name.split('/').map(code => code.trim())
+  const icons = currencies.map(code => flags['./assets/flags/' + code.slice(0, 2).toLowerCase() + '.svg'])
+  if (icons.length !== 2 || icons.some(icon => !icon)) return null
+  return <span className="pair-flags" aria-hidden="true">{icons.map((icon, index) =>
+    <img key={currencies[index]} src={icon} width="18" height="18" alt="" />
+  )}</span>
+}
+
 export function MarketPicker({owner, instrument, markets, choose}: {owner:string; instrument:Instrument; markets:Instrument[]; choose:(id:string)=>void}) {
   const dialog = useRef<HTMLDialogElement>(null)
   const key = 'market-pins:' + owner
@@ -32,7 +44,7 @@ export function MarketPicker({owner, instrument, markets, choose}: {owner:string
       panel.style.left = Math.max(8, Math.min(box.left, innerWidth-528))+'px'
       panel.style.top = Math.max(8,Math.min(box.bottom+6,innerHeight*.32))+'px'
       setQuery(''); setCategory(instrument.category ?? 'currencies'); panel.showModal()
-    }}>{instrument.name}<ChevronDown size={15}/></button>
+    }}><PairFlags market={instrument}/>{instrument.name}<ChevronDown size={15}/></button>
     <dialog ref={dialog} aria-label="Select trade pair" className="market-picker" onClick={e=>{if(e.target===dialog.current && !e.currentTarget.querySelector('section')?.contains(e.target as Node)) dialog.current.close()}}>
       <section>
         <header><h2>Select trade pair</h2><button aria-label="Close market picker" onClick={()=>dialog.current?.close()}><X size={18}/></button></header>
@@ -41,7 +53,7 @@ export function MarketPicker({owner, instrument, markets, choose}: {owner:string
         <div className="pair-head"><span>Instrument</span><span>24h change</span><span>Payout</span></div>
         <div className="pair-list">{visible.map(m=><div className="pair-row" key={m.id}>
           <button aria-label={(pins.includes(m.id)?'Unpin ':'Pin ')+m.name} aria-pressed={pins.includes(m.id)} onClick={()=>pin(m.id)}><Star size={16} fill={pins.includes(m.id)?'currentColor':'none'}/></button>
-          <button aria-label={'Select '+m.name} onClick={()=>{choose(m.id);dialog.current?.close()}}><strong>{m.name} <small>{m.enabled?'OTC':'Paused'}</small></strong>
+          <button aria-label={'Select '+m.name} onClick={()=>{choose(m.id);dialog.current?.close()}}><strong><PairFlags market={m}/>{m.name} <small>{m.enabled?'OTC':'Paused'}</small></strong>
           <span className={(m.change24h ?? 0)<0?'negative':'positive'}>{m.change24h==null?'—':m.change24h.toLocaleString(undefined,{signDisplay:'exceptZero',minimumFractionDigits:2,maximumFractionDigits:2})+'%'}</span><span>{m.payoutBps/100}%</span></button>
         </div>)}{!visible.length && <p>No matching markets.</p>}</div>
       </section>

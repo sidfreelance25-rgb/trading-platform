@@ -472,3 +472,7 @@ em{color:var(--teal);font-style:normal}
 .pair-row button:hover { background:#203047; }
 .pair-head span:first-child,.pair-row strong {text-align:left;}
 .pair-row small {color:#adbed2;font-size:.65rem;}
+.pair-flags { display: inline-flex; flex: none; align-items: center; vertical-align: middle; }
+.pair-flags img { display: block; border-radius: 50%; box-shadow: 0 0 0 1px #192639; }
+.pair-flags img + img { margin-left: -5px; transform: translateY(2px); }
+.pair-row strong .pair-flags { margin-right: 7px; }

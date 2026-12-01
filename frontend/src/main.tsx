@@ -231,9 +231,6 @@ function App() {
               <input id="amount" type="text" inputMode="decimal" value={stake} maxLength={8} onChange={event => setStake(event.target.value)} />
               <button onClick={() => setStake(String(Math.min(1000, Math.max(1, (Number(stake) || 0) + 5))))} aria-label="Increase amount">+</button>
             </div>
-            <div className="amount-presets" role="group" aria-label="Amount presets">
-              {[10, 25, 50, 100].map(amount => <button type="button" key={amount} aria-pressed={Number(stake) === amount} onClick={() => setStake(String(amount))}>{amount}</button>)}
-            </div>
             <label htmlFor="duration">Duration <span>Seconds</span></label>
             <div className="stake-field duration-field">
               <button type="button" disabled={duration === minDuration} onClick={() => setDuration(value => Math.max(minDuration, value - 1))}
@@ -295,7 +292,7 @@ function RecentTrades({ predictions, onViewAll }: { predictions: Prediction[]; o
       <h3 id="recent-trades-title">Recent trades</h3>
       {!!predictions.length && <button className="text-button" type="button" onClick={onViewAll}>View all</button>}
     </header>
-    {predictions.length ? <ul>{predictions.slice(0, 3).map(trade => {
+    {predictions.length ? <ul>{predictions.map(trade => {
       const net = trade.credit - trade.stake
       return <li key={trade.id}>
         <span><strong>{trade.instrument}</strong><small>{trade.direction === 'UP' ? 'Buy' : 'Sell'} · {units(trade.stake)}</small></span>

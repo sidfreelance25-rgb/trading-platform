@@ -1,6 +1,5 @@
-# Example only — copy into .github/workflows/ when you are ready for CI/CD.
-# Does not run until you add the file under .github/workflows/ and configure secrets.
-name: Deploy trading-platform (isolated VPS)
+# Superseded by .github/workflows/deploy.yml — kept as a readable reference.
+name: Deploy trading-platform (isolated VPS) [example]
 
 on:
   workflow_dispatch:

@@ -7,12 +7,20 @@ set -euo pipefail
 umask 077
 
 APP_ROOT="${APP_ROOT:-/opt/trading-platform}"
+SHARED_DIR="${APP_ROOT}/shared"
+# Optional non-secret deploy settings (REPO_URL, BRANCH, DEPLOY_SSH_KEY, etc.)
+if [[ -f "${SHARED_DIR}/deploy.env" ]]; then
+  # shellcheck disable=SC1091
+  set -a
+  source "${SHARED_DIR}/deploy.env"
+  set +a
+fi
+
 APP_USER="${APP_USER:-trading}"
 SERVICE_NAME="${SERVICE_NAME:-trading-platform.service}"
 REPO_URL="${REPO_URL:-https://github.com/sidfreelance25-rgb/trading-platform.git}"
 BRANCH="${BRANCH:-main}"
 RELEASES_DIR="${APP_ROOT}/releases"
-SHARED_DIR="${APP_ROOT}/shared"
 TOOLS_DIR="${APP_ROOT}/tools"
 LOG_DIR="${SHARED_DIR}/logs"
 LOCK_FILE="${APP_ROOT}/.deploy.lock"
@@ -75,20 +83,29 @@ with_tools() {
 
 fetch_sources() {
   local staging="${NEW_RELEASE}/.src"
+  local https_fallback="${REPO_HTTPS_URL:-https://github.com/sidfreelance25-rgb/trading-platform.git}"
   mkdir -p "$staging"
   log "fetching ${BRANCH} from ${REPO_URL} (no credentialed git config written)"
-  # Use a disposable GIT_DIR so the live release never contains .git metadata.
-  # Public HTTPS clone; if the repo becomes private, set GIT_SSH_COMMAND and REPO_URL=git@...
-  # with a read-only deploy key path in shared/secrets (see DEPLOYMENT_CREDENTIALS.md).
-  if [[ -n "${DEPLOY_SSH_KEY:-}" ]]; then
-    [[ -f "$DEPLOY_SSH_KEY" ]] || die "DEPLOY_SSH_KEY not found"
+  # Disposable staging tree — .git is always deleted before the release is activated.
+  # Prefer SSH deploy key when configured (required for private repos). If the key is
+  # not yet registered on GitHub, fall back to HTTPS for public repositories.
+  local cloned=0
+  if [[ -n "${DEPLOY_SSH_KEY:-}" && -f "${DEPLOY_SSH_KEY}" ]]; then
     export GIT_SSH_COMMAND="ssh -i ${DEPLOY_SSH_KEY} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
-    git clone --depth 1 --branch "$BRANCH" "$REPO_URL" "$staging" >>"$LOG_FILE" 2>&1
-  else
-    GIT_TERMINAL_PROMPT=0 git clone --depth 1 --branch "$BRANCH" "$REPO_URL" "$staging" >>"$LOG_FILE" 2>&1
+    if git clone --depth 1 --branch "$BRANCH" "$REPO_URL" "$staging" >>"$LOG_FILE" 2>&1; then
+      cloned=1
+    else
+      log "SSH clone failed (deploy key missing on GitHub or repo auth issue); trying HTTPS fallback"
+      rm -rf "$staging"
+      mkdir -p "$staging"
+    fi
+  fi
+  if [[ "$cloned" -eq 0 ]]; then
+    if ! GIT_TERMINAL_PROMPT=0 git clone --depth 1 --branch "$BRANCH" "$https_fallback" "$staging" >>"$LOG_FILE" 2>&1; then
+      die "git clone failed for both SSH (${REPO_URL}) and HTTPS (${https_fallback})"
+    fi
   fi
   rm -rf "${staging}/.git"
-  # Drop local agent/dev metadata if present in tree.
   rm -rf "${staging}/.github" "${staging}/.cursor" 2>/dev/null || true
   find "$staging" -maxdepth 2 -name '.env' -type f -delete 2>/dev/null || true
 }

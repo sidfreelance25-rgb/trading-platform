@@ -45,15 +45,17 @@ sudo APP_ROOT=/opt/trading-platform BRANCH=main bash /opt/trading-platform/share
 
 The script clones the branch into a disposable staging tree, **deletes `.git`**, builds frontend + Go binaries with `/opt/trading-platform/tools`, migrates **this** database, atomically switches `current`, and restarts **only** `trading-platform.service`.
 
-### CI/CD sketch (GitHub Actions)
+### CI/CD (GitHub Actions)
 
-1. Workflow on `main` (or `workflow_dispatch`) SSHes to the VPS as a limited key.
-2. Runs `sudo /opt/trading-platform/current/deploy/deploy.sh` (or a wrapper).
-3. Store the SSH private key in GitHub Actions secrets (`VPS_DEPLOY_SSH_KEY`). Do not echo it.
-4. Prefer a dedicated Linux user with passwordless sudo **only** for:
-   - `/opt/trading-platform/current/deploy/deploy.sh`
-   - `systemctl restart trading-platform.service`
-5. Webhook alternative: a tiny localhost listener owned by `trading` that triggers `deploy.sh` after verifying a shared HMAC secret; never expose the webhook publicly without auth.
+Live workflow: `.github/workflows/deploy.yml`  
+Setup guide: `deploy/CICD_SETUP.md`
+
+```bash
+bash /opt/trading-platform/shared/deploy/setup-cicd-keys.sh
+# then add Deploy Key + Actions secrets in GitHub UI
+```
+
+Works for public and private repos (private requires the read-only deploy key).
 
 ## Temporary access (no domain yet)
 

@@ -55,9 +55,9 @@ export function AdminPage() {
   }, [access, section])
 
   if (access === 'signed-out') return <AuthPage register={false} admin />
-  return <>
+  return <div className="staff-shell">
     <header className="site-head"><Brand/>{access === 'allowed' && <button className="secondary-button" onClick={async () => { try { await api('/auth/logout', {method:'POST', body:'{}'}); location.replace('/admin/login') } catch (failure) {setError(errorText(failure))} }}>Sign out</button>}</header>
-    <main className="staff-console">
+    <main className={access === 'allowed' ? "staff-console staff-workspace" : "staff-console"}>
       <h1>Administration</h1>
       {access === 'loading' && <p role="status">Checking access…</p>}
       {access === 'denied' && <>
@@ -66,19 +66,19 @@ export function AdminPage() {
       </>}
       {error && <p role="alert">{error}</p>}
       {access === 'allowed' && <>
-        <nav aria-label="Admin sections" className="staff-nav">
+        <div className="staff-columns"><nav aria-label="Admin sections" className="staff-nav">
           {(Object.keys(sections) as Section[]).map(key => (
             <button key={key} aria-pressed={section === key} onClick={() => { setCustomer(undefined); setError(''); setSection(key) }}>
               {sections[key]}
             </button>
           ))}
         </nav>
-        {(section === 'users' || section === 'overview' || section === 'create' || section === 'restrictions') ? <AdminOperations key={section} mode={section} onHistory={(user, view) => { setCustomer(user); setSection(view) }} /> :
+        <div className="staff-content" key={section}>{(section === 'users' || section === 'overview' || section === 'create' || section === 'restrictions') ? <AdminOperations key={section} mode={section} onHistory={(user, view) => { setCustomer(user); setSection(view) }} /> :
           section === 'markets' ? <AdminPanel markets={markets} onChange={value => setMarkets(items => items.map(item => item.id === value.id ? value : item))} /> :
-          <AdminHistory key={section + (customer?.id ?? '')} view={section} customer={customer} clearCustomer={() => setCustomer(undefined)} />}
+          <AdminHistory key={section + (customer?.id ?? '')} view={section} customer={customer} clearCustomer={() => setCustomer(undefined)} />}</div></div>
       </>}
     </main>
-  </>
+  </div>
 }
 
 function AdminHistory({ view, customer, clearCustomer }: { view: HistoryView; customer?: Customer; clearCustomer: () => void }) {
@@ -99,9 +99,8 @@ function AdminHistory({ view, customer, clearCustomer }: { view: HistoryView; cu
 
   return <section className="admin-panel">
     <h2>{sections[view]}</h2>
-    {customer && <div className="operations-paging"><strong>{customer.email} · Account #{customer.id}</strong>
-      <button type="button" className="secondary-button" onClick={clearCustomer}>Show all users</button></div>}
-    <form onSubmit={event => {
+    {customer && <div className="operations-paging"><strong>{customer.email} · Account #{customer.id}</strong></div>}
+    <form onReset={() => { clearCustomer(); setCursor(0); setFilters({ q: '', kind: '', market: '', status: '' }) }} onSubmit={event => {
       event.preventDefault()
       const data = new FormData(event.currentTarget)
       setCursor(0)
@@ -116,6 +115,7 @@ function AdminHistory({ view, customer, clearCustomer }: { view: HistoryView; cu
         <option value="">All accounts</option><option value="deleted">Deleted accounts</option>
       </select></label>}
       <button className="secondary-button">Apply filters</button>
+      <button className="secondary-button" type="reset">Clear filters</button>
     </form>
     {error && <p role="alert" className="negative">{error}</p>}
     {!error && !page && <p role="status">Loading records…</p>}

@@ -369,3 +369,15 @@ em{color:var(--teal);font-style:normal}
   .staff-nav { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 .admin-auth { width: min(100%, 460px); margin: 8vh auto; padding: 16px; }
+
+.staff-shell { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+.staff-shell > header { flex: none; }
+.staff-workspace { width: 100%; flex: 1; min-height: 0; margin-block: 0; display: flex; flex-direction: column; align-items: stretch; }
+.staff-columns { display: grid; grid-template-columns: 190px minmax(0,1fr); gap: 16px; min-height: 0; flex: 1; }
+.staff-columns .staff-nav { align-self: start; align-content: start; max-height: 100%; overflow-y: auto; }
+.staff-content { min-height: 0; overflow: auto; }
+.staff-content, .staff-columns .staff-nav { overscroll-behavior: contain; }
+@media (max-width: 740px) {
+  .staff-columns { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); }
+  .staff-columns .staff-nav { max-height: 22dvh; }
+}

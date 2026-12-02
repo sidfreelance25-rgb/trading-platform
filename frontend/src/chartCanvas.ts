@@ -50,11 +50,13 @@ export function canvas(
   const trends: Point[][] = []
   let keys: string[] = [],
     follow = true,
-    span = data.seconds * 1000 * 80,
+    span = data.seconds * 1000 * 92,
     previous: number | undefined
   let clockOffset = 0
   let audio: AudioContext | undefined
   const drawn = new Map<string, string>()
+  let liveEnd: number | undefined
+  let centerTarget: number | undefined
   let first: number | undefined, last: number | undefined
   chart.on('datazoom', () => {
     const zoom = (chart.getOption().dataZoom as { startValue: number; endValue: number }[])[0]
@@ -62,6 +64,8 @@ export function canvas(
     last = zoom.endValue
     span = Math.max(data.seconds * 3000, last - first)
     follow = last >= (data.bars.at(-1)?.t ?? 0)
+    liveEnd = last
+    centerTarget = undefined
     onHistory(!follow)
     dirty = true
   })
@@ -119,6 +123,8 @@ export function canvas(
       grid: grids,
       xAxis: panes.map((_, gridIndex) => ({
         type: 'time',
+        min: () => Math.min(data.bars[0].t, (liveEnd ?? data.bars[0].t) - span),
+        max: () => data.bars.at(-1)!.t + span * 0.46,
         gridIndex,
         axisLabel: { show: gridIndex === panes.length - 1, color: ink, hideOverlap: true },
         splitLine: { show: false }
@@ -176,8 +182,17 @@ export function canvas(
     if (!dirty || !host.clientWidth || !host.clientHeight || !data.bars.length) return
     dirty = false
     const bar = data.bars.at(-1)!
-    const end = follow ? bar.t + data.seconds * 2000 : last
-    const start = follow ? Math.max(data.bars[0].t, (end ?? bar.t) - span) : first
+    if (follow) {
+      liveEnd ??= bar.t + span * 0.44
+      if (bar.t >= liveEnd - span * 0.12) centerTarget = bar.t + span * 0.44
+      if (centerTarget !== undefined) {
+        liveEnd += (centerTarget - liveEnd) * 0.25
+        dirty = Math.abs(centerTarget - liveEnd) > span / 1000
+        if (!dirty) { liveEnd = centerTarget; centerTarget = undefined }
+      }
+    }
+    const end = follow ? liveEnd : last
+    const start = follow ? liveEnd! - span : first
     const config = structural ? layout() : undefined
     const active = trades.filter((t) => t.outcome === 'OPEN')
     const marks = active.map((t) => {
@@ -202,6 +217,7 @@ export function canvas(
           ...config?.series[n],
           id: key === 'close' ? style : key,
           data: values,
+          ...(key === 'candle' ? { barWidth: Math.max(1, (host.clientWidth - 78) * data.seconds * 1000 / span * 0.8) } : {}),
           ...(n === 0
             ? {
                 markLine: {
@@ -294,6 +310,8 @@ export function canvas(
       dirty = true
     },
     live() {
+      liveEnd = undefined
+      centerTarget = undefined
       follow = true
       onHistory(false)
       dirty = true

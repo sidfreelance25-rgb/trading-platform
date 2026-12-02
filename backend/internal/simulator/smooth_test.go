@@ -21,9 +21,9 @@ func TestSmoothSocketCadence(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(server.URL, "http")+"?rate=10", nil)
+	c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(server.URL, "http")+"?rate=5", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,13 +41,13 @@ func TestSmoothSocketCadence(t *testing.T) {
 			t.Fatal(err)
 		}
 		now := time.Now()
-		if m.Price != m.Candle.Close || m.ServerTime != 100*m.Sequence || j > 0 && m.Sequence != seq+1 {
+		if m.Price != m.Candle.Close || m.ServerTime != 200*m.Sequence || j > 0 && m.Sequence != seq+1 {
 			t.Fatal("inconsistent tick", m)
 		}
 		if j >= 2 {
 			ms := float64(now.Sub(prev)) / float64(time.Millisecond)
 			sum += ms
-			worst = max(worst, math.Abs(ms-100))
+			worst = max(worst, math.Abs(ms-200))
 		}
 		prev = now
 		seq = m.Sequence

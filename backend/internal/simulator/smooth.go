@@ -64,19 +64,21 @@ func (s *Service) smoothPrice(i instrument, seq int64) float64 {
 	s.marketCache.RUnlock()
 	return i.secondPath(sec)[seq%10]
 }
-func (s *Service) smoothSocket(ctx context.Context, c *websocket.Conn, i instrument, interval, last int64) error {
+func (s *Service) smoothSocket(ctx context.Context, c *websocket.Conn, i instrument, interval, last, rate int64) error {
 	origin := s.now()
 	clock := time.Now()
-	seq := origin.UnixMilli() / 100
+	stepMs := 1000 / rate
+	stride := 10 / rate
+	seq := origin.UnixMilli() / stepMs
 	if last > 0 && seq-last <= 5000 && last <= seq {
 		seq = last + 1
 	}
 	var bar smoothBar
-	for n := seq / (interval * 10) * interval * 10; n < seq; n++ {
-		bar.add(n, interval, s.smoothPrice(i, n))
+	for n := seq / (interval * rate) * interval * rate; n < seq; n++ {
+		bar.add(n*stride, interval, s.smoothPrice(i, n*stride))
 	}
 	for ctx.Err() == nil {
-		deadline := clock.Add(time.Duration(seq*100-origin.UnixMilli()) * time.Millisecond)
+		deadline := clock.Add(time.Duration(seq*stepMs-origin.UnixMilli()) * time.Millisecond)
 		timer := time.NewTimer(time.Until(deadline))
 		select {
 		case <-ctx.Done():
@@ -84,14 +86,14 @@ func (s *Service) smoothSocket(ctx context.Context, c *websocket.Conn, i instrum
 			return nil
 		case <-timer.C:
 		}
-		p := s.smoothPrice(i, seq)
-		bar.add(seq, interval, p)
+		p := s.smoothPrice(i, seq*stride)
+		bar.add(seq*stride, interval, p)
 		msg := struct {
 			Sequence   int64     `json:"sequence"`
 			ServerTime int64     `json:"serverTime"`
 			Price      float64   `json:"price"`
 			Candle     smoothBar `json:"candle"`
-		}{seq, seq * 100, p, bar}
+		}{seq, seq * stepMs, p, bar}
 		wc, cancel := context.WithTimeout(ctx, 3*time.Second)
 		err := wsjson.Write(wc, c, msg)
 		cancel()
@@ -102,18 +104,19 @@ func (s *Service) smoothSocket(ctx context.Context, c *websocket.Conn, i instrum
 	}
 	return nil
 }
-func (s *Service) smoothHistory(w http.ResponseWriter, r *http.Request, i instrument, interval, end int64) error {
-	seq := s.now().UnixMilli() / 100
+func (s *Service) smoothHistory(w http.ResponseWriter, r *http.Request, i instrument, interval, end, rate int64) error {
+	stride := 10 / rate
+	seq := s.now().UnixMilli() / (1000 / rate)
 	if r.URL.Query().Has("before") {
-		seq = end*10 + 9
+		seq = (end+1)*rate - 1
 	}
-	first := seq/10/interval*interval - 119*interval
-	blocks, err := s.marketMinutes(r.Context(), i, first-first%60, seq/600*60)
+	first := seq/rate/interval*interval - 119*interval
+	blocks, err := s.marketMinutes(r.Context(), i, first-first%60, seq/rate/60*60)
 	if err != nil {
 		return err
 	}
 	bars := make([]smoothBar, 120)
-	for sec := first; sec <= seq/10; sec++ {
+	for sec := first; sec <= seq/rate; sec++ {
 		var path [10]float64
 		if m, ok := blocks[sec-sec%60]; ok {
 			copy(path[:], m.fine[(sec%60)*10:])
@@ -122,7 +125,7 @@ func (s *Service) smoothHistory(w http.ResponseWriter, r *http.Request, i instru
 		}
 		for j, p := range path {
 			n := sec*10 + int64(j)
-			if n <= seq {
+			if int64(j)%stride == 0 && n <= seq*stride {
 				bars[(sec-first)/interval].add(n, interval, p)
 			}
 		}
@@ -133,4 +136,15 @@ func (s *Service) smoothHistory(w http.ResponseWriter, r *http.Request, i instru
 func resumeSequence(r *http.Request) int64 {
 	v, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 	return v
+}
+
+// Keep the previous stream available for already-open terminals.
+func streamRate(r *http.Request) int64 {
+	switch r.URL.Query().Get("rate") {
+	case "5":
+		return 5
+	case "10":
+		return 10
+	}
+	return 0
 }

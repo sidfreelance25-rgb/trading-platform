@@ -73,7 +73,7 @@ export function MarketChart({
       ws: WebSocket | undefined,
       demoTimer = 0,
       watchdog = 0
-    const url = '/instruments/' + instrument.id + '/candles?rate=10&interval=' + interval
+    const url = '/instruments/' + instrument.id + '/candles?rate=5&interval=' + interval
     function apply(tick: Tick) {
       if (tick.seq <= seq) return
       seq = tick.seq
@@ -95,7 +95,7 @@ export function MarketChart({
         data.bars = []
         data.stats = []
         data.columns = {}
-        h.candles.forEach((c) => data.put(fromServer(c, interval * 10)))
+        h.candles.forEach((c) => data.put(fromServer(c, interval * 5)))
         retained.forEach((b) => data.put(b))
         plot.update(data.bars.at(-1)!.c)
       } catch {
@@ -105,11 +105,11 @@ export function MarketChart({
       }
     }
     function connect() {
-      const resume = seq > 0 && (feedUrl || Date.now() / 100 - seq < 4900)
+      const resume = seq > 0 && (feedUrl || Date.now() / 200 - seq < 4900)
       const current = feedUrl
         ? new WebSocket(feedUrl)
         : socket(
-            '/ws/market/' + instrument.id + '?rate=10&interval=' + interval + (resume ? '&after=' + seq : '')
+            '/ws/market/' + instrument.id + '?rate=5&interval=' + interval + (resume ? '&after=' + seq : '')
           )
       ws = current
       let ready = Boolean(resume || feedUrl)
@@ -147,7 +147,7 @@ export function MarketChart({
                   seq: m.sequence,
                   ts: m.serverTime,
                   price: m.price / 1e5,
-                  candle: fromServer(m.candle, m.sequence - m.candle.time * 10 + 1)
+                  candle: fromServer(m.candle, m.sequence - m.candle.time * 5 + 1)
                 }
           if (ready) receive(t)
           else queue.push(t)
@@ -162,7 +162,7 @@ export function MarketChart({
           const h = await api<History>(url, { signal: abort.signal })
           if (abort.signal.aborted || current.readyState !== 1) return
           for (const c of h.candles)
-            data.put(fromServer(c, Math.min(interval * 10, h.sequence - c.time * 10 + 1)))
+            data.put(fromServer(c, Math.min(interval * 5, h.sequence - c.time * 5 + 1)))
           seq = h.sequence
           ready = true
           queue.forEach(receive)
@@ -180,15 +180,15 @@ export function MarketChart({
       }
     }
     if (demo) {
-      const step = interval * 10
-      const now = Math.floor(Date.now() / 100)
+      const step = interval * 5
+      const now = Math.floor(Date.now() / 200)
       // Every timeframe samples the same path, including when a demo trade is open.
       const quoteAt = (n: number) =>
         1.09 + 0.002 * Math.sin(n / 370) + 0.0007 * Math.sin(n / 83) + 0.00015 * Math.cos(n / 17)
       for (let first = Math.floor(now / step) * step - 299 * step; first <= now; first += step) {
         const end = Math.min(first + step - 1, now)
         const bar = {
-          t: first * 100,
+          t: first * 200,
           o: quoteAt(first),
           h: -Infinity,
           l: Infinity,
@@ -204,10 +204,10 @@ export function MarketChart({
       }
       seq = now
       demoTimer = window.setInterval(() => {
-        const end = Math.floor(Date.now() / 100)
+        const end = Math.floor(Date.now() / 200)
         for (let n = Math.max(seq + 1, end - step); n <= end; n++)
-          apply({ seq: n, price: quoteAt(n), ts: n * 100 })
-      }, 100)
+          apply({ seq: n, price: quoteAt(n), ts: n * 200 })
+      }, 200)
     } else connect()
     return () => {
       abort.abort()

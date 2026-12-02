@@ -1,5 +1,5 @@
 import { init, use } from 'echarts/core'
-import { CandlestickChart, LineChart, BarChart } from 'echarts/charts'
+import { CandlestickChart, LineChart, BarChart, CustomChart } from 'echarts/charts'
 import {
   GridComponent,
   DataZoomComponent,
@@ -16,6 +16,7 @@ use([
   CandlestickChart,
   LineChart,
   BarChart,
+  CustomChart,
   GridComponent,
   DataZoomComponent,
   TooltipComponent,
@@ -284,10 +285,6 @@ export function canvas(
                   lineStyle: { type: 'dashed' },
                   label: { position: 'insideEndTop' },
                   data: [
-                    {
-                      name: 'Live candle', xAxis: bar.t, label: { show: false },
-                      lineStyle: { color: ink, width: 1, type: 'dashed' }
-                    },
                     ...alarms.map((yAxis) => ({ yAxis, name: 'Alarm', label: { formatter: 'Alarm' } })),
                     ...active.map((t) => ({
                       yAxis: t.entry / 100000,
@@ -304,7 +301,23 @@ export function canvas(
     chart.setOption(
       {
         ...config,
-        series,
+        series: [...series, {
+          id: 'candle-guide',
+          ...(structural ? {
+            type: 'custom', silent: true, clip: true, tooltip: { show: false },
+            encode: { x: 0, y: -1 },
+            renderItem: (params: { coordSys: { y: number; height: number } }, api: {
+              value: (dimension: number) => number; coord: (point: number[]) => number[]
+            }) => {
+              const [x, wick] = api.coord([api.value(0), api.value(1)])
+              const bottom = params.coordSys.y + params.coordSys.height
+              if (wick + 1 >= bottom) return
+              return { type: 'line', shape: { x1: x, x2: x, y1: wick + 1, y2: bottom },
+                style: { stroke: ink, opacity: 0.8, lineWidth: 1, lineDash: [4, 3] } }
+            }
+          } : {}),
+          data: [[bar.t, style === 'Candlestick' ? bar.l : bar.c]]
+        }],
         dataZoom: [{
           ...config?.dataZoom[0],
           startValue: start,

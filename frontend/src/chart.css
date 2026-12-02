@@ -101,7 +101,7 @@
   position: absolute;
   z-index: 1;
   pointer-events: none;
-  border-top: 1px dashed var(--plot-ink);
+  border-top: 1px dashed color-mix(in srgb, var(--plot-ink) 80%, transparent);
 }
 .live-price-guide span {
   position: absolute;

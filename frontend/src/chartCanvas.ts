@@ -69,6 +69,45 @@ export function canvas(
     onHistory(!follow)
     dirty = true
   })
+  function zoomAt(clientX: number, clientY: number, factor: number) {
+    if (liveEnd === undefined || !data.bars.length) return false
+    const rect = host.getBoundingClientRect()
+    const point = [clientX - rect.left, clientY - rect.top]
+    if (!chart.containPixel({ seriesIndex: keys.map((_, i) => i) }, point)) return false
+    const anchor = chart.convertFromPixel({ xAxisIndex: 0 }, point[0]) as number
+    const end = follow ? liveEnd : last!
+    const start = follow ? end - span : first!
+    const scale = Math.max(data.seconds * 3000 / span, factor)
+    chart.dispatchAction({ type: 'dataZoom', dataZoomIndex: 0,
+      startValue: anchor + (start - anchor) * scale, endValue: anchor + (end - anchor) * scale })
+    return true
+  }
+  function wheel(event: WheelEvent) {
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? host.clientHeight : 1
+    const pixels = Math.max(-120, Math.min(120, event.deltaY * unit))
+    if (pixels && zoomAt(event.clientX, event.clientY, Math.exp(pixels * 0.00045))) {
+      event.preventDefault()
+      event.stopPropagation()
+    }
+  }
+  let pinchDistance = 0
+  function pinch(event: TouchEvent) {
+    if (event.touches.length !== 2) { pinchDistance = 0; return }
+    const [a, b] = Array.from(event.touches)
+    const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+    const previous = pinchDistance
+    pinchDistance = distance
+    if (event.type === 'touchmove' && previous && distance &&
+        zoomAt((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2, (previous / distance) ** 0.45)) {
+      event.preventDefault()
+      event.stopPropagation()
+    }
+  }
+  const gestures = new AbortController()
+  const listener = { capture: true, passive: false, signal: gestures.signal }
+  host.addEventListener('wheel', wheel, listener)
+  for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const)
+    host.addEventListener(type, pinch, listener)
   function notify() {
     if (audio?.state === 'running') {
       const tone = audio.createOscillator(),
@@ -340,6 +379,7 @@ export function canvas(
       host.append(node)
     },
     dispose() {
+      gestures.abort()
       clearInterval(timer)
       resize.disconnect()
       void audio?.close()

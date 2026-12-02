@@ -68,9 +68,11 @@ try {
   assert.ok(await marketSelect.evaluate(select => document.activeElement === select))
   await page.locator('[data-connection="Live"]').waitFor()
   await page.locator('.ec-pair').getByRole('button', {name: 'Market', exact: true}).waitFor()
-  await page.getByRole('combobox', { name: 'Candle interval' }).selectOption('15')
+  await page.getByRole('button', { name: 'Candle interval', exact:true }).click()
+  await page.getByRole('button',{name:'15s',exact:true}).click()
   await page.locator('[data-connection="Live"]').waitFor()
-  await page.getByRole('combobox', { name: 'Chart style' }).selectOption('line')
+  await page.getByRole('button', { name: 'Chart style', exact:true }).click()
+  await page.getByRole('button',{name:'Line',exact:true}).click()
   assert.equal(await page.getByRole('button', {name: 'Load earlier'}).count(), 0)
   skipQuote = true
   await page.locator('[data-connection="Reconnecting"]').waitFor()

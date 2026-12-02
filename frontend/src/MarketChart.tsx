@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChartCandlestick, Activity, Pencil } from 'lucide-react'
+import { Check, X, ChartCandlestick, Activity, Pencil } from 'lucide-react'
 import {
   api,
   pricePrecision,
@@ -44,6 +44,30 @@ export function MarketChart({
   light,
   feedUrl
 }: Props) {
+  type Menu = 'Candle interval' | 'Chart style' | 'Indicators' | 'Drawing tools'
+  const [menu, setMenu] = useState<Menu | null>(null)
+  const [search, setSearch] = useState('')
+  const toolbar = useRef<HTMLDivElement>(null)
+  const side = menu === 'Indicators' || menu === 'Drawing tools'
+  function toggleMenu(next: Menu) {
+    setMenu(menu === next ? null : next)
+    setSearch('')
+  }
+  useEffect(() => {
+    if (!menu) return
+    function closeOutside(event: PointerEvent) {
+      if (!side && !toolbar.current?.contains(event.target as Node)) setMenu(null)
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        toolbar.current?.querySelector<HTMLButtonElement>('[aria-expanded="true"]')?.focus()
+        setMenu(null)
+      }
+    }
+    document.addEventListener('pointerdown', closeOutside)
+    document.addEventListener('keydown', escape)
+    return () => { document.removeEventListener('pointerdown', closeOutside); document.removeEventListener('keydown', escape) }
+  }, [menu, side])
   const host = useRef<HTMLDivElement>(null)
   const engine = useRef<ReturnType<typeof canvas> | null>(null)
   const [interval, setInterval] = useState(5),
@@ -238,6 +262,20 @@ export function MarketChart({
       data-light={light}
       aria-label="Market price chart"
     >
+      {side && <aside className="ec-analysis" aria-label={menu}>
+        <div className="ec-analysis-head"><strong>{menu}</strong><button aria-label="Close panel" onClick={() => setMenu(null)}><X size={18}/></button></div>
+        {menu === 'Indicators' ? <>
+          <input type="search" aria-label="Search indicators" placeholder="Search indicators" value={search} onChange={e=>setSearch(e.target.value)}/>
+          {overlays.filter(i=>i.toLowerCase().includes(search.trim().toLowerCase())).map(i=><label key={i}>
+            <input type="checkbox" checked={indicators.includes(i)} onChange={()=>setIndicators(prev=>prev.includes(i)?prev.filter(x=>x!==i):[...prev,i])}/>{i}
+          </label>)}
+          {!overlays.some(i=>i.toLowerCase().includes(search.trim().toLowerCase())) && <p>No matching indicators</p>}
+        </> : <>
+          {Object.entries({pan:'Pan',trend:'Draw trend line · two taps',alarm:'Add price alarm'}).map(([id,label])=>
+            <button key={id} aria-pressed={tool===id} onClick={()=>{setTool(id);setMenu(null)}}>{label}{tool===id && <Check size={16}/>}</button>)}
+          <button onClick={()=>engine.current?.clear()}>Clear alarms</button>
+        </>}
+      </aside>}
       <div className="ec-stage">
         <div className="chart-canvas" ref={host} />
         <div className="ec-pair">
@@ -253,35 +291,23 @@ export function MarketChart({
             {notice} ×
           </button>
         )}
-        <div className="ec-controls" role="group" aria-label="Chart controls">
-          <label className="ec-control" title="Candle interval">
-            {interval < 60 ? interval + 's' : interval / 60 + 'm'}
-            <select aria-label="Candle interval" value={interval} onChange={e => setInterval(+e.target.value)}>
-              {[5, 15, 30, 60, 300].map(v => <option key={v} value={v}>{v < 60 ? v + 's' : v / 60 + 'm'}</option>)}
-            </select>
-          </label>
-          <label className="ec-control" title={'Chart style · ' + style}>
-            <ChartCandlestick size={17}/>
-            <select aria-label="Chart style" value={style.toLowerCase()} onChange={e => setStyle(e.target.selectedOptions[0].text as Style)}>
-              {['Line', 'Area', 'Candlestick'].map(v => <option key={v} value={v.toLowerCase()}>{v}</option>)}
-            </select>
-          </label>
-          <details onBlur={e => {if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false}}
-            onKeyDown={e => {if (e.key === 'Escape') {e.currentTarget.open = false; e.currentTarget.querySelector('summary')?.focus()}}}>
-            <summary className="ec-control" title="Indicators" aria-label="Indicators"><Activity size={17}/></summary>
-            <div>{overlays.map(i => <label key={i}><input type="checkbox" checked={indicators.includes(i)}
-              onChange={() => setIndicators(prev => prev.includes(i) ? prev.filter(x => x !== i) : [...prev, i])}/>{i}</label>)}</div>
-          </details>
-          <label className="ec-control" title={'Edit chart · ' + tool} data-active={tool !== 'pan'}>
-            <Pencil size={16}/>
-            <select aria-label="Chart tool" value={tool} onChange={e => {
-              if (e.target.value === 'clear') engine.current?.clear()
-              else setTool(e.target.value)
-            }}>
-              <option value="pan">Pan</option><option value="trend">Draw trend line · two taps</option>
-              <option value="alarm">Add price alarm</option><option value="clear">Clear alarms</option>
-            </select>
-          </label>
+        <div ref={toolbar} className="ec-controls" role="group" aria-label="Chart controls">
+          {(['Candle interval','Chart style','Indicators','Drawing tools'] as const).map((name,n)=>
+            <button key={name} className="ec-control" title={name} aria-label={name} aria-expanded={menu===name}
+              onClick={()=>toggleMenu(name)}>{[
+                interval<60?interval+'s':interval/60+'m', <ChartCandlestick size={17}/>, <Activity size={17}/>, <Pencil size={16}/>
+              ][n]}</button>)}
+          {menu && !side && <div className="ec-popup" role="group" aria-label={menu+' options'}>
+            <strong>{menu==='Chart style'?'Chart type':menu}</strong>
+            {(menu==='Candle interval'?[5,15,30,60,300]:['Line','Area','Candlestick'] as Style[]).map(value=>{
+              const selected=value===interval || value===style
+              return <button key={value} aria-pressed={selected} onClick={()=>{
+                if(typeof value==='number')setInterval(value);else setStyle(value)
+                toolbar.current?.querySelector<HTMLButtonElement>('[aria-expanded="true"]')?.focus()
+                setMenu(null)
+              }}>{typeof value==='number'?(value<60?value+'s':value/60+'m'):value}{selected&&<Check size={16}/>}</button>
+            })}
+          </div>}
         </div>
       </div>
     </section>

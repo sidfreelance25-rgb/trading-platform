@@ -227,28 +227,27 @@ function App() {
             </section>}
             {account && <OpenTradesStrip predictions={predictions} offset={offset} />}
           </div>
-          <section className="panel trade-panel" aria-labelledby="trade-title">
+          <section className="panel trade-panel" aria-label="Order">
             <div className="trade-heading">
-              <h2 id="trade-title">Order ticket</h2>
               <span className="ticket-pair">{market?.name || '—'}</span>
             </div>
             <div className="ticket-control">
-              <label htmlFor="amount">Amount <span>Virtual units</span></label>
-              <div className="stake-field">
-                <button onClick={() => setStake(String(Math.min(1000, Math.max(1, (Number(stake) || 0) - 5))))} aria-label="Decrease amount">−</button>
+              <button onClick={() => setStake(String(Math.min(1000, Math.max(1, (Number(stake) || 0) - 5))))} aria-label="Decrease amount">−</button>
+              <div className="ticket-value">
+                <label htmlFor="amount">Amount <span>Virtual units</span></label>
                 <input id="amount" type="text" inputMode="decimal" value={stake} maxLength={8} onChange={event => setStake(event.target.value)} />
-                <button onClick={() => setStake(String(Math.min(1000, Math.max(1, (Number(stake) || 0) + 5))))} aria-label="Increase amount">+</button>
               </div>
+              <button onClick={() => setStake(String(Math.min(1000, Math.max(1, (Number(stake) || 0) + 5))))} aria-label="Increase amount">+</button>
             </div>
             <div className="ticket-control">
-              <label htmlFor="duration">Duration <span>Seconds</span></label>
-              <div className="stake-field duration-field">
-                <button type="button" disabled={duration === minDuration} onClick={() => setDuration(value => Math.max(minDuration, value - 1))}
-                  aria-label="Decrease duration">−</button>
+              <button type="button" disabled={duration === minDuration} onClick={() => setDuration(value => Math.max(minDuration, value - 1))}
+                aria-label="Decrease duration">−</button>
+              <div className="ticket-value">
+                <label htmlFor="duration">Duration <span>Seconds</span></label>
                 <input id="duration" value={duration} readOnly />
-                <button type="button" disabled={duration === maxDuration} onClick={() => setDuration(value => Math.min(maxDuration, value + 1))}
-                  aria-label="Increase duration">+</button>
               </div>
+              <button type="button" disabled={duration === maxDuration} onClick={() => setDuration(value => Math.min(maxDuration, value + 1))}
+                aria-label="Increase duration">+</button>
             </div>
             <div className="trade-directions">
               <button className="direction up" disabled={!canSubmit} onClick={() => void place('UP')}><ArrowUpRight size={20} /> Up</button>

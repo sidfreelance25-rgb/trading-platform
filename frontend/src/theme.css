@@ -177,12 +177,61 @@ th, td { border-color: var(--line); }
 .trade-screen .trade-panel { gap: 12px; padding: 16px; --muted: var(--contrast-secondary); }
 .trade-screen .trade-heading h2 { color: var(--contrast-secondary); font-size: 12px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; }
 .trade-screen .trade-panel .ticket-pair { color: var(--contrast-primary); font-size: 12px; font-weight: 500; }
-.ticket-control { background: var(--surface-elevation-2); border-radius: var(--radius-beta); }
-.trade-screen .ticket-control label { color: var(--contrast-secondary); font-size: 12px; font-weight: 400; }
-.trade-screen .ticket-control input { color: var(--contrast-primary); font-size: 16px; font-weight: 500; }
-.trade-screen .ticket-control button { background: var(--surface-elevation-3); color: var(--contrast-primary); border-radius: var(--radius-beta); }
-.trade-screen .ticket-control button:hover:enabled { background: #343434; }
-.trade-screen .ticket-control button:active:enabled { background: #3d3d3d; }
+.trade-screen .ticket-control {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 52px;
+  gap: 6px;
+  align-items: stretch;
+  height: 68px;
+  padding: 6px;
+  background: rgba(242, 242, 242, .05);
+  border: 1px solid transparent;
+  border-radius: 16px;
+  transition: background .2s, border-color .2s, box-shadow .2s;
+}
+.trade-screen .ticket-control:hover { background: rgba(242, 242, 242, .09); }
+.trade-screen .ticket-control:focus-within { border-color: #42ff00; box-shadow: 0 0 0 4px rgba(106, 255, 65, .4); }
+.trade-screen .ticket-value { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; }
+.trade-screen .ticket-control label {
+  position: static;
+  inset: auto;
+  display: block;
+  margin: 0 0 2px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--contrast-secondary);
+}
+.trade-screen .ticket-control label span { font-size: 0; }
+.trade-screen .ticket-control input {
+  width: 6ch;
+  min-width: 3ch;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--contrast-primary);
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 1;
+  text-align: center;
+}
+.trade-screen .ticket-control button {
+  width: auto;
+  height: auto;
+  border: 1px solid rgba(242, 242, 242, .1);
+  border-radius: 11px;
+  background: #1c1c1c;
+  color: var(--contrast-primary);
+  font-size: 20px;
+}
+.trade-screen .ticket-control button:hover:enabled {
+  background: linear-gradient(90deg, #00ffc2, #42ff00);
+  border-color: transparent;
+  color: #06130f;
+}
+.trade-screen .ticket-control button:active:enabled { background: linear-gradient(90deg, #00ffc2, #42ff00); transform: scale(.92); }
 .trade-screen .trade-directions { gap: 8px; }
 .trade-screen .trade-directions .direction {
   min-height: 48px; border-radius: var(--radius-alpha); font-size: 16px; font-weight: 500; color: #000; padding: 12px 16px;
@@ -223,7 +272,7 @@ th, td { border-color: var(--line); }
 
 @media (min-width: 701px) and (min-height: 521px) {
   .trade-screen .desk { grid-template-columns: 72px minmax(0, 1fr); gap: 0 8px; padding: 0 12px 12px 4px; }
-  .trade-screen .terminal { grid-template-columns: minmax(0, 1fr) clamp(264px, 22vw, 320px); gap: 8px; }
+  .trade-screen .terminal { grid-template-columns: minmax(0, 1fr) clamp(240px, 19vw, 280px); gap: 4px; }
 }
 @media (max-width: 700px) {
   .mode-tabs { display: none; }
@@ -241,7 +290,9 @@ th, td { border-color: var(--line); }
   .trade-screen .chart-foot { padding: 0 12px 4px; }
   .trade-screen .chart-options select { height: 28px; }
   .trade-screen .trade-panel { gap: 4px 8px; padding: 8px; max-height: 39dvh; }
-  .trade-screen .ticket-control button { height: 40px; }
+  .trade-screen .ticket-control { height: 56px; grid-template-columns: 40px minmax(0, 1fr) 40px; }
+  .trade-screen .ticket-control input { font-size: 20px; }
+  .trade-screen .ticket-control button { height: auto; }
   .trade-screen .trade-directions .direction { min-height: 40px; padding: 8px 16px; }
   .trade-screen .ticket-estimate { padding: 4px 12px; }
 }

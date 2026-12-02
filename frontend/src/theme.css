@@ -344,5 +344,47 @@ th, td { border-color: var(--line); }
 .ticket-options input:disabled { opacity: .4; cursor: default; }
 .trade-panel > small[role=alert] { grid-column: 1 / -1; }
 @media (max-width: 780px), (max-height: 720px) {
-  .trade-screen .trade-panel:has(.ticket-options select) { overflow-y: auto; }
+  .trade-screen .trade-panel:has(.trigger-editor) { overflow-y: auto; }
 }
+
+.trigger-editor { display: grid; gap: 6px; min-width: 0; }
+.trigger-tabs {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  border-radius: 12px;
+  background: #202020;
+}
+.trigger-tabs::before {
+  content: '';
+  position: absolute;
+  inset: 4px auto 4px 4px;
+  width: calc(50% - 4px);
+  background: #363636;
+  border-radius: 9px;
+  transition: transform .22s ease;
+}
+.trigger-tabs[data-mode=time]::before { transform: translateX(100%); }
+.trigger-tabs button, .trigger-field button {
+  position: relative;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 8px 4px;
+  cursor: pointer;
+}
+.trigger-tabs button[aria-pressed=true] { color: white; }
+.trigger-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32px;
+  align-items: center;
+  background: #202020;
+  border-radius: 12px;
+  padding: 7px 8px;
+}
+.trigger-field:focus-within { outline: 1px solid #42ff00; }
+.trade-screen .trigger-field label { grid-area: 1 / 1; background: transparent; padding: 0; font-size: 11px; color: var(--muted); }
+.trigger-field input:not([type=checkbox]) { grid-area: 2 / 1; padding: 4px 0; background: transparent; color-scheme: dark; font-variant-numeric: tabular-nums; }
+.trigger-field button { grid-area: 1 / 2 / span 2; font-size: 20px; }
+@media (prefers-reduced-motion: reduce) { .trigger-tabs::before { transition: none; } }

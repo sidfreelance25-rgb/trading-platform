@@ -24,13 +24,14 @@ const plot = (item: Candle) => ({
   close: item.close / 100000,
 })
 
-export function MarketChart({ pinOwner, instrument, markets, predictions, onMarketChange, onStatus, onClock }: {
+export function MarketChart({ pinOwner, instrument, markets, predictions, onMarketChange, onStatus, onClock, onQuote }: {
   pinOwner: string
   predictions: Prediction[]
   instrument: Instrument
   markets: Instrument[]
   onMarketChange: (id: string) => void
   onStatus: (live: boolean) => void
+  onQuote: (id: string, value: number) => void
   onClock: (offset: number) => void
 }) {
   const host = useRef<HTMLDivElement>(null)
@@ -153,6 +154,7 @@ export function MarketChart({ pinOwner, instrument, markets, predictions, onMark
       }
       setOpen(tick.candle.open)
       setLast(tick.price)
+      onQuote(instrument.id, tick.price)
       onClock(tick.serverTime - Date.now())
       onStatus(true)
       setStatus('Live')
@@ -238,7 +240,7 @@ export function MarketChart({ pinOwner, instrument, markets, predictions, onMark
       chart.remove()
       onStatus(false)
     }
-  }, [instrument.id, interval, onClock, onStatus])
+  }, [instrument.id, interval, onClock, onStatus, onQuote])
 
   useEffect(() => {
     const collection = seriesRef.current

@@ -28,20 +28,48 @@ function App() {
   const [duration, setDuration] = useState(minDuration)
   const [stake, setStake] = useState('25')
   const [orderMode, setOrderMode] = useState<'instant'|'price'|'time'>('instant')
-  const [targetText,setTargetText] = useState('')
+  const [priceDraft, setPriceDraft] = useState<{ pair: string; value: string }>()
+  const [timeDraft, setTimeDraft] = useState('')
+  const [quote, setQuote] = useState<{ pair: string; value: number }>()
+  const onQuote = useCallback((pair: string, value: number) => setQuote({ pair, value }), [])
+  const targetInput = useRef<HTMLInputElement>(null)
+  const offset = useRef(0)
+  const targetText = orderMode === 'time' ? timeDraft : priceDraft?.value ?? ''
   const [orders,setOrders] = useState<{id:number; instrument:string; mode:string; target:number; status:string; reason:string; tradeId:number|null}[]>([])
   const [orderRefresh,refreshOrders] = useState(0)
   const orderTarget = orderMode === 'time' ? Date.parse(targetText)/1000 : Math.round(Number(targetText)*100000)
-  const validTarget = orderMode === 'instant' || (Number.isSafeInteger(orderTarget) && orderTarget > (orderMode === 'time' ? Date.now()/1000 : 0))
+  const validTarget = orderMode === 'instant' || (Number.isSafeInteger(orderTarget) && orderTarget > (orderMode === 'time' ? (Date.now() + offset.current)/1000 : 0))
   const [live, setLive] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ text: string; error?: boolean }>()
   const [accountError, setAccountError] = useState('')
-  const offset = useRef(0)
   const onClock = useCallback((value: number) => { offset.current = value }, [])
   const pending = useRef<{ payload: string; key: string; email: string } | undefined>(undefined)
 
   const market = markets.find(instrument => instrument.id === marketId) ?? markets[0]
+  const pair = market?.id
+  useEffect(() => {
+    if (orderMode === 'price' && quote && quote.pair === pair && priceDraft?.pair !== pair) {
+      setPriceDraft({ pair, value: (quote.value / 100000).toFixed(5) })
+    }
+  }, [orderMode, pair, priceDraft?.pair, quote])
+
+  function currentTimeText() {
+    const now = new Date(Date.now() + offset.current)
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 19)
+  }
+
+  function selectMode(mode: 'price' | 'time') {
+    if (mode === 'time' && !timeDraft) setTimeDraft(currentTimeText())
+    setOrderMode(mode)
+  }
+
+  function resetTarget() {
+    if (orderMode === 'time') setTimeDraft(currentTimeText())
+    else setPriceDraft(undefined)
+    targetInput.current?.focus()
+  }
+
   const minor = Math.round(Number(stake) * 100)
   const validStake = /^\d+(\.\d{1,2})?$/.test(stake) && minor >= 100 && minor <= 100000
   const possibleProfit = market && validStake ? Math.floor(minor * market.payoutBps / 10000) : 0
@@ -203,7 +231,7 @@ function App() {
   }
 
   const openCount = predictions.filter(item => item.outcome === 'OPEN').length
-  const canSubmit = Boolean(market?.enabled && live && validStake && validTarget && !busy && (!account || account.balance >= minor))
+  const canSubmit = Boolean(market?.enabled && live && validStake && validTarget && (orderMode !== 'price' || priceDraft?.pair === pair) && !busy && (!account || account.balance >= minor))
 
   return (
     <div className="trade-screen">
@@ -247,16 +275,13 @@ function App() {
         <div className="terminal" hidden={tab !== 'trade'}>
           <div className="chart-column">
           {market ? <MarketChart pinOwner={account?.email ?? "visitor"} instrument={market} markets={markets} predictions={account ? predictions : []}
-            onMarketChange={id => { setLive(false); setMarketId(id) }} onStatus={setLive} onClock={onClock} /> :
+            onMarketChange={id => { setLive(false); setMarketId(id) }} onStatus={setLive} onClock={onClock} onQuote={onQuote} /> :
             <section className="panel market-empty"><p role="status">{marketError || 'Loading markets…'}</p>
               {marketError && <button className="secondary-button" onClick={() => void loadMarkets()}>Retry</button>}
             </section>}
             {account && <OpenTradesStrip predictions={predictions} offset={offset} />}
           </div>
           <section className="panel trade-panel" aria-label="Order">
-            <div className="trade-heading">
-              <span className="ticket-pair">{market?.name || '—'}</span>
-            </div>
             <div className="ticket-control">
               <button onClick={() => setStake(String(Math.min(1000, Math.max(1, (Number(stake) || 0) - 5))))} aria-label="Decrease amount">−</button>
               <div className="ticket-value">
@@ -278,13 +303,21 @@ function App() {
             {account && minor > account.balance && <small className="negative" role="alert">Amount exceeds your wallet balance of {units(account.balance)}.</small>}
             <div className="ticket-options">
               <label title="Risk-free trades are unavailable">Risk-free <input type="checkbox" role="switch" disabled /></label>
-              <label>Order <input type="checkbox" role="switch" checked={orderMode!=='instant'} onChange={e=>{setOrderMode(e.target.checked?'price':'instant');setTargetText('')}} /></label>
-              {orderMode!=='instant' && <>
-                <select aria-label="Order trigger" value={orderMode} onChange={e=>{setOrderMode(e.target.value as 'time'|'price');setTargetText('')}}><option value="price">By price</option><option value="time">By time</option></select>
-                <label>{orderMode==='time'?'Opening time · '+Intl.DateTimeFormat().resolvedOptions().timeZone:'Opening price'}
-                  <input type={orderMode==='time'?'datetime-local':'number'} step={orderMode==='time'?1:'0.00001'} value={targetText} onChange={e=>setTargetText(e.target.value)}/>
-                </label>
-              </>}
+              <label>Order <input type="checkbox" role="switch" checked={orderMode!=='instant'} onChange={e=>{setOrderMode(e.target.checked ? 'price' : 'instant'); setPriceDraft(undefined); setTimeDraft('')}} /></label>
+              {orderMode !== 'instant' && <div className="trigger-editor">
+                <div role="group" aria-label="Order trigger" className="trigger-tabs" data-mode={orderMode}>
+                  <button type="button" aria-pressed={orderMode === 'price'} onClick={() => selectMode('price')}>By price</button>
+                  <button type="button" aria-pressed={orderMode === 'time'} onClick={() => selectMode('time')}>By time</button>
+                </div>
+                <div className="trigger-field">
+                  <label htmlFor="order-target">{orderMode === 'time' ? 'Opening time · ' + Intl.DateTimeFormat().resolvedOptions().timeZone : 'Opening price'}</label>
+                  <input id="order-target" ref={targetInput} type={orderMode === 'time' ? 'datetime-local' : 'number'}
+                    step={orderMode === 'time' ? 1 : '0.00001'} value={targetText}
+                    onChange={event => orderMode === 'time' ? setTimeDraft(event.target.value) : pair && setPriceDraft({pair, value: event.target.value})} />
+                  <button type="button" aria-label="Reset to current value" onClick={resetTarget}>×</button>
+                </div>
+                {orderMode === 'time' && !validTarget && <small>Choose a future opening time.</small>}
+              </div>}
             </div>
             <div className="trade-directions">
               <button className="direction up" disabled={!canSubmit} onClick={() => void place('UP')}><ArrowUpRight size={20} /> Order: Up</button>

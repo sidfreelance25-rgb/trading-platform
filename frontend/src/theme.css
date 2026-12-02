@@ -179,7 +179,7 @@ th, td { border-color: var(--line); }
 .trade-screen .trade-panel .ticket-pair { color: var(--contrast-primary); font-size: 12px; font-weight: 500; }
 .trade-screen .ticket-control {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 40px;
+  grid-template-columns: 35px minmax(0, 1fr) 35px;
   gap: 6px;
   align-items: center;
   height: 56px;
@@ -212,17 +212,18 @@ th, td { border-color: var(--line); }
   border: 0;
   background: transparent;
   color: var(--contrast-primary);
-  font-size: 22px;
-  font-weight: 500;
+  font-size: 20px;
+  font-weight: 300;
   line-height: 1;
   text-align: center;
 }
 .trade-screen .ticket-control button {
-  width: 40px;
-  height: 40px;
-  border: 1px solid rgba(242, 242, 242, .1);
+  width: 35px;
+  height: 35px;
+  min-height: 0;
+  border: 1px solid #f2f2f205;
   border-radius: 11px;
-  background: #1c1c1c;
+  background: #201f1f;
   color: var(--contrast-primary);
   font-size: 20px;
 }

@@ -85,7 +85,7 @@ func (s *Service) placePrediction(w http.ResponseWriter, r *http.Request) error 
 	// This lock serializes duplicate requests and concurrent debits for the account.
 	var balance int64
 	var suspended bool
-	if err := tx.QueryRow(ctx, "SELECT balance,suspended FROM simulator.accounts WHERE id=$1 FOR UPDATE", user.ID).Scan(&balance, &suspended); err != nil {
+	if err := tx.QueryRow(ctx, "SELECT balance,(suspended OR deleted_at IS NOT NULL OR role<>'user') FROM simulator.accounts WHERE id=$1 FOR UPDATE", user.ID).Scan(&balance, &suspended); err != nil {
 		return err
 	}
 	if suspended {
@@ -106,42 +106,8 @@ func (s *Service) placePrediction(w http.ResponseWriter, r *http.Request) error 
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	if !i.isOTC() {
-		return problem(409, "This market is retired. Select an OTC market.")
-	}
-	if input.Stake > balance {
-		return problem(409, "Insufficient virtual balance.")
-	}
-	var enabled bool
-	var payout int
-	if err := tx.QueryRow(ctx, `SELECT enabled,payout_bps FROM simulator.instrument_policies
-		WHERE instrument=$1 FOR SHARE`, i.ID).Scan(&enabled, &payout); err != nil {
-		return err
-	}
-	if !enabled {
-		return problem(409, "This market is paused.")
-	}
-	var openCount int
-	if err := tx.QueryRow(ctx, "SELECT count(*) FROM simulator.predictions WHERE account_id=$1 AND outcome='OPEN'", user.ID).Scan(&openCount); err != nil {
-		return err
-	}
-	if openCount >= 20 {
-		return problem(409, "Wait for an open prediction to settle.")
-	}
-	at := s.now().UTC()
-	rows, err = tx.Query(ctx, `INSERT INTO simulator.predictions
-		(account_id,request_key,instrument,direction,stake,duration,payout_bps,entry,entry_second,expires_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING `+predictionFields,
-		user.ID, key, i.ID, input.Direction, input.Stake, input.Duration, payout, i.price(at.Unix()), at.Unix(),
-		at.Add(time.Duration(input.Duration)*time.Second))
+	created, err := s.openTrade(ctx, tx, user.ID, balance, input, i, key)
 	if err != nil {
-		return err
-	}
-	created, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[prediction])
-	if err != nil {
-		return err
-	}
-	if err := postLedger(ctx, tx, user.ID, &created.ID, -input.Stake, "STAKE"); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -150,6 +116,48 @@ func (s *Service) placePrediction(w http.ResponseWriter, r *http.Request) error 
 	s.metrics.accepted.Add(1)
 	writeJSON(w, 201, created)
 	return nil
+}
+
+func (s *Service) openTrade(ctx context.Context, tx pgx.Tx, accountID, balance int64, input predictionInput, i instrument, key pgtype.UUID) (prediction, error) {
+	if !i.isOTC() {
+		return prediction{}, problem(409, "This market is retired. Select an OTC market.")
+	}
+	if input.Stake > balance {
+		return prediction{}, problem(409, "Insufficient virtual balance.")
+	}
+	var enabled bool
+	var payout int
+	if err := tx.QueryRow(ctx, `SELECT enabled,payout_bps FROM simulator.instrument_policies
+		WHERE instrument=$1 FOR SHARE`, i.ID).Scan(&enabled, &payout); err != nil {
+		return prediction{}, err
+	}
+	if !enabled {
+		return prediction{}, problem(409, "This market is paused.")
+	}
+	var openCount int
+	if err := tx.QueryRow(ctx, "SELECT count(*) FROM simulator.predictions WHERE account_id=$1 AND outcome='OPEN'", accountID).Scan(&openCount); err != nil {
+		return prediction{}, err
+	}
+	if openCount >= 20 {
+		return prediction{}, problem(409, "Wait for an open prediction to settle.")
+	}
+	at := s.now().UTC()
+	rows, err := tx.Query(ctx, `INSERT INTO simulator.predictions
+		(account_id,request_key,instrument,direction,stake,duration,payout_bps,entry,entry_second,expires_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING `+predictionFields,
+		accountID, key, i.ID, input.Direction, input.Stake, input.Duration, payout, i.price(at.Unix()), at.Unix(),
+		at.Add(time.Duration(input.Duration)*time.Second))
+	if err != nil {
+		return prediction{}, err
+	}
+	created, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[prediction])
+	if err != nil {
+		return prediction{}, err
+	}
+	if err := postLedger(ctx, tx, accountID, &created.ID, -input.Stake, "STAKE"); err != nil {
+		return prediction{}, err
+	}
+	return created, nil
 }
 
 func postLedger(ctx context.Context, tx pgx.Tx, accountID int64, predictionID *int64, delta int64, kind string) error {

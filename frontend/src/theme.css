@@ -294,3 +294,55 @@ th, td { border-color: var(--line); }
   .trade-screen .trade-directions .direction { min-height: 40px; padding: 8px 16px; }
   .trade-screen .ticket-estimate { padding: 4px 12px; }
 }
+
+.ticket-options {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 6px;
+}
+.trade-screen .ticket-options label {
+  grid-area: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  background: #202020;
+  padding: 10px 12px;
+  border-radius: 12px;
+}
+.ticket-options label:has(input:disabled) { color: var(--muted); }
+.ticket-options input:not([type=checkbox]), .ticket-options select {
+  width: 100%;
+  min-width: 0;
+  padding: 6px;
+  color: inherit;
+  background: #292929;
+  border: 0;
+  border-radius: 4px;
+}
+.ticket-options input[role=switch] {
+  appearance: none;
+  width: 32px;
+  height: 20px;
+  border: 1px solid #565a5c;
+  border-radius: 12px;
+  background: #303435;
+  cursor: pointer;
+}
+.ticket-options input[role=switch]::before {
+  content: "";
+  display: block;
+  margin: 1px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #eee;
+}
+.ticket-options input:checked { background: #188c50; }
+.ticket-options input:checked::before { transform: translateX(12px); }
+.ticket-options input:disabled { opacity: .4; cursor: default; }
+.trade-panel > small[role=alert] { grid-column: 1 / -1; }
+@media (max-width: 780px), (max-height: 720px) {
+  .trade-screen .trade-panel:has(.ticket-options select) { overflow-y: auto; }
+}

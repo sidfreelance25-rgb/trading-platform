@@ -27,6 +27,12 @@ function App() {
   const [tab, setTab] = useState<'trade' | 'info' | 'positions' | 'wallet' | 'security'>(new URLSearchParams(location.search).get('section') === 'wallet' ? 'wallet' : 'trade')
   const [duration, setDuration] = useState(minDuration)
   const [stake, setStake] = useState('25')
+  const [orderMode, setOrderMode] = useState<'instant'|'price'|'time'>('instant')
+  const [targetText,setTargetText] = useState('')
+  const [orders,setOrders] = useState<{id:number; instrument:string; mode:string; target:number; status:string; reason:string; tradeId:number|null}[]>([])
+  const [orderRefresh,refreshOrders] = useState(0)
+  const orderTarget = orderMode === 'time' ? Date.parse(targetText)/1000 : Math.round(Number(targetText)*100000)
+  const validTarget = orderMode === 'instant' || (Number.isSafeInteger(orderTarget) && orderTarget > (orderMode === 'time' ? Date.now()/1000 : 0))
   const [live, setLive] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ text: string; error?: boolean }>()
@@ -120,13 +126,26 @@ function App() {
     return () => controller.abort()
   }, [email, version])
 
+  useEffect(() => {
+    if (!email) { setOrders([]); return }
+    const controller = new AbortController()
+    let timer = 0
+    async function refresh() {
+      try { const items = await api<typeof orders>('/orders',{signal:controller.signal}); if (!controller.signal.aborted) setOrders(items) }
+      catch (err) { if (!controller.signal.aborted) setAccountError(errorText(err)) }
+      if (!controller.signal.aborted) timer = window.setTimeout(refresh,3000)
+    }
+    void refresh()
+    return () => {controller.abort(); window.clearTimeout(timer)}
+  },[email,orderRefresh])
+
   async function place(direction: Prediction['direction']) {
-    if (busy || !market?.enabled || !live || !validStake) return
+    if (busy || !market?.enabled || !live || !validStake || !validTarget || (account && minor > account.balance)) return
     if (!account) {
       location.assign('/register')
       return
     }
-    const input = { instrument: market.id, direction, duration, stake: minor }
+    const input = { instrument: market.id, direction, duration, stake: minor, ...(orderMode === "instant" ? {} : {mode:orderMode,target:orderTarget}) }
     const payload = JSON.stringify(input)
     if (pending.current?.payload !== payload || pending.current.email !== account.email) {
       pending.current = { payload, key: requestId(), email: account.email }
@@ -134,6 +153,13 @@ function App() {
     setBusy(true)
     setMessage(undefined)
     try {
+      if (orderMode !== 'instant') {
+        const order = await api<{id:number}>('/orders', {method:'POST',body:JSON.stringify({...input,requestKey:pending.current.key})})
+        pending.current = undefined
+        refreshOrders(value=>value+1)
+        setMessage({text:'Order #'+order.id+' queued. Balance is charged when it opens.'})
+        return
+      }
       const created = await api<Prediction>('/predictions', {
         method: 'POST', body: JSON.stringify({ ...input, requestKey: pending.current.key }),
       })
@@ -177,7 +203,7 @@ function App() {
   }
 
   const openCount = predictions.filter(item => item.outcome === 'OPEN').length
-  const canSubmit = Boolean(market?.enabled && live && validStake && !busy && (!account || account.balance >= minor))
+  const canSubmit = Boolean(market?.enabled && live && validStake && validTarget && !busy && (!account || account.balance >= minor))
 
   return (
     <div className="trade-screen">
@@ -249,6 +275,17 @@ function App() {
               <button type="button" disabled={duration === maxDuration} onClick={() => setDuration(value => Math.min(maxDuration, value + 1))}
                 aria-label="Increase duration">+</button>
             </div>
+            {account && minor > account.balance && <small className="negative" role="alert">Amount exceeds your wallet balance of {units(account.balance)}.</small>}
+            <div className="ticket-options">
+              <label title="Risk-free trades are unavailable">Risk-free <input type="checkbox" role="switch" disabled /></label>
+              <label>Order <input type="checkbox" role="switch" checked={orderMode!=='instant'} onChange={e=>{setOrderMode(e.target.checked?'price':'instant');setTargetText('')}} /></label>
+              {orderMode!=='instant' && <>
+                <select aria-label="Order trigger" value={orderMode} onChange={e=>{setOrderMode(e.target.value as 'time'|'price');setTargetText('')}}><option value="price">By price</option><option value="time">By time</option></select>
+                <label>{orderMode==='time'?'Opening time · '+Intl.DateTimeFormat().resolvedOptions().timeZone:'Opening price'}
+                  <input type={orderMode==='time'?'datetime-local':'number'} step={orderMode==='time'?1:'0.00001'} value={targetText} onChange={e=>setTargetText(e.target.value)}/>
+                </label>
+              </>}
+            </div>
             <div className="trade-directions">
               <button className="direction up" disabled={!canSubmit} onClick={() => void place('UP')}><ArrowUpRight size={20} /> Order: Up</button>
               <button className="direction down" disabled={!canSubmit} onClick={() => void place('DOWN')}><ArrowDownRight size={20} /> Order: Down</button>
@@ -273,7 +310,7 @@ function App() {
             <p>Payout rate · {market ? market.payoutBps / 100 + '%' : '—'}</p>
             <p>Available expiries · {minDuration}–{maxDuration} seconds</p>
           </div> : !account ? <div className="empty-state"><Activity size={23} /><p>Sign in to view your demo account activity.</p></div> :
-            tab === 'positions' ? <Positions predictions={predictions} offset={offset} /> :
+            tab === 'positions' ? <>{orders.length>0 && <section><h3>Conditional orders</h3>{orders.map(order=><p key={order.id}>#{order.id} · {order.instrument} · {order.mode==='time'?new Date(order.target*1000).toLocaleString():price(order.target,order.instrument)} · {order.status} {order.reason} {order.tradeId && '· Trade #'+order.tradeId} {order.status==='Pending' && <button className="secondary-button" onClick={async()=>{try{await api('/orders/'+order.id,{method:'DELETE'});refreshOrders(v=>v+1)}catch(e){setAccountError(errorText(e))}}}>Cancel order</button>}</p>)}</section>}<Positions predictions={predictions} offset={offset} /></> :
             tab === 'wallet' ? <>
               <div className="wallet-actions">
                 <div className="funding-actions">

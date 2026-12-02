@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource/roboto/latin-300.css'
 import '@fontsource/roboto/latin-400.css'
@@ -8,7 +8,8 @@ import { Activity, ArrowDownRight, ArrowUpRight, CircleHelp, ChartCandlestick, H
 import { AdminPage } from './AdminPage'
 import { FundingPage } from './FundingPage'
 import { AccountSessions } from './Operations'
-import { MarketChart } from './MarketChart'
+const MarketChart = lazy(() => import('./MarketChart').then(m => ({default:m.MarketChart})))
+const ChartDemo = lazy(() => import('./MarketChart').then(m => ({default:m.ChartDemo})))
 import { requestId, api, APIError, errorText, price, socket, units, type Account, type Instrument, type LedgerEntry, type Prediction } from './api'
 import { Landing, Brand, AuthPage, Profile, DemoButton } from './Pages'
 import './styles.css'
@@ -275,8 +276,8 @@ function App() {
         </nav>
         <div className="terminal" hidden={tab !== 'trade'}>
           <div className="chart-column">
-          {market ? <MarketChart pinOwner={account?.email ?? "visitor"} instrument={market} markets={markets} predictions={account ? predictions : []}
-            onMarketChange={id => { setLive(false); setMarketId(id) }} onStatus={setLive} onClock={onClock} onQuote={onQuote} /> :
+          {market ? <Suspense fallback={<p>Loading chart…</p>}><MarketChart pinOwner={account?.email ?? "visitor"} instrument={market} markets={markets} predictions={account ? predictions : []}
+            onMarketChange={id => { setLive(false); setMarketId(id) }} onStatus={setLive} onClock={onClock} onQuote={onQuote} /></Suspense> :
             <section className="panel market-empty"><p role="status">{marketError || 'Loading markets…'}</p>
               {marketError && <button className="secondary-button" onClick={() => void loadMarkets()}>Retry</button>}
             </section>}
@@ -452,6 +453,7 @@ function WalletHistory({ ledger }: { ledger: LedgerEntry[] }) {
 const path = location.pathname
 const pages: Record<string, [string, React.ReactNode]> = {
   '/': ['Currency trading', <Landing/>],
+  '/chart-demo': ['Chart demo', <ChartDemo/>],
   '/trade': ['Trading terminal', <App/>],
   '/login': ['Sign in', <AuthPage register={false}/>],
   '/register': ['Create account', <AuthPage register/>],
@@ -463,4 +465,4 @@ const pages: Record<string, [string, React.ReactNode]> = {
 }
 const [title,page] = pages[path] ?? ['Page unavailable', <a href="/">Return home</a>]
 document.title = title + ' · SimMarket'
-createRoot(document.getElementById('root')!).render(page)
+createRoot(document.getElementById('root')!).render(<Suspense fallback={<p>Loading chart…</p>}>{page}</Suspense>)

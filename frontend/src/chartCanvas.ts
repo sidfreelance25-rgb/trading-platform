@@ -1,0 +1,328 @@
+import { init, use } from 'echarts/core'
+import { CandlestickChart, LineChart, BarChart } from 'echarts/charts'
+import {
+  GridComponent,
+  DataZoomComponent,
+  TooltipComponent,
+  AxisPointerComponent,
+  MarkLineComponent,
+  MarkPointComponent,
+  GraphicComponent
+} from 'echarts/components'
+import { CanvasRenderer } from 'echarts/renderers'
+import { ChartData, type Indicator, type Point, type Style } from './chartData'
+import type { Prediction } from './api'
+use([
+  CandlestickChart,
+  LineChart,
+  BarChart,
+  GridComponent,
+  DataZoomComponent,
+  TooltipComponent,
+  AxisPointerComponent,
+  MarkLineComponent,
+  MarkPointComponent,
+  GraphicComponent,
+  CanvasRenderer
+])
+export function canvas(
+  host: HTMLDivElement,
+  data: ChartData,
+  precision: number,
+  onHistory: (v: boolean) => void,
+  onAlarm: (p: number) => void
+) {
+  const chart = init(host, undefined, { renderer: 'canvas' })
+  const css = getComputedStyle(host)
+  const color = (name: string) => css.getPropertyValue('--plot-' + name).trim()
+  const up = color('up'),
+    down = color('down'),
+    ink = color('ink'),
+    gridColor = color('grid')
+  let style: Style = 'Candlestick',
+    indicators: Indicator[] = [],
+    structural = true,
+    dirty = true
+  let trades: Prediction[] = [],
+    alarms: number[] = [],
+    tool = 'pan',
+    pending: Point | undefined
+  const trends: Point[][] = []
+  let keys: string[] = [],
+    follow = true,
+    span = data.seconds * 1000 * 80,
+    previous: number | undefined
+  let clockOffset = 0
+  let audio: AudioContext | undefined
+  const drawn = new Map<string, string>()
+  let first: number | undefined, last: number | undefined
+  chart.on('datazoom', () => {
+    const zoom = (chart.getOption().dataZoom as { startValue: number; endValue: number }[])[0]
+    first = zoom.startValue
+    last = zoom.endValue
+    span = Math.max(data.seconds * 3000, last - first)
+    follow = last >= (data.bars.at(-1)?.t ?? 0)
+    onHistory(!follow)
+    dirty = true
+  })
+  function notify() {
+    if (audio?.state === 'running') {
+      const tone = audio.createOscillator(),
+        gain = audio.createGain()
+      gain.gain.value = 0.06
+      tone.connect(gain)
+      gain.connect(audio.destination)
+      tone.start()
+      tone.stop(audio.currentTime + 0.12)
+    }
+    navigator.vibrate?.(100)
+  }
+  chart.getZr().on('click', (event) => {
+    const xy = [event.offsetX, event.offsetY]
+    if (!chart.containPixel({ gridIndex: 0 }, xy)) return
+    const p = chart.convertFromPixel({ gridIndex: 0 }, xy) as Point
+    if (tool === 'alarm') {
+      alarms.push(p[1])
+      dirty = true
+    }
+    if (tool === 'trend') {
+      if (pending) {
+        trends.push([pending, p])
+        pending = undefined
+        dirty = true
+      } else pending = p
+    }
+  })
+  function layout() {
+    const panes = ['price', 'volume', ...indicators.filter((x) => x === 'RSI' || x === 'MACD')]
+    const available = 84,
+      small = panes.length === 2 ? 17 : 13
+    let top = 3
+    const grids = panes.map((_, n) => {
+      const height = n ? small : available - small * (panes.length - 1)
+      const v = { left: 12, right: 66, top: top + '%', height: height - 2 + '%' }
+      top += height
+      return v
+    })
+    keys = [style === 'Candlestick' ? 'candle' : 'close', 'volume']
+    if (indicators.includes('SMA')) keys.push('sma')
+    if (indicators.includes('EMA')) keys.push('ema')
+    if (indicators.includes('Bollinger')) keys.push('upper', 'lower')
+    if (indicators.includes('RSI')) keys.push('rsi')
+    if (indicators.includes('MACD')) keys.push('macd', 'signal')
+    return {
+      animation: false,
+      useUTC: true,
+      textStyle: { color: ink },
+      tooltip: { trigger: 'axis', renderMode: 'richText' },
+      axisPointer: { link: [{ xAxisIndex: 'all' }] },
+      grid: grids,
+      xAxis: panes.map((_, gridIndex) => ({
+        type: 'time',
+        gridIndex,
+        axisLabel: { show: gridIndex === panes.length - 1, color: ink, hideOverlap: true },
+        splitLine: { show: false }
+      })),
+      yAxis: panes.map((name, gridIndex) => ({
+        name: name === 'price' ? '' : name,
+        gridIndex,
+        position: 'right',
+        scale: true,
+        splitNumber: gridIndex ? 2 : 5,
+        axisLabel: { color: ink },
+        splitLine: { lineStyle: { color: gridColor } }
+      })),
+      dataZoom: ['inside', 'slider'].map((type) => ({
+        type,
+        xAxisIndex: panes.map((_, n) => n),
+        filterMode: 'weakFilter',
+        height: 15,
+        bottom: 2,
+        showDetail: false
+      })),
+      series: keys.map((key) => {
+        const panel =
+          key === 'volume'
+            ? 1
+            : key === 'rsi'
+              ? panes.indexOf('RSI')
+              : ['macd', 'signal'].includes(key)
+                ? panes.indexOf('MACD')
+                : 0
+        return {
+          id: key === 'close' ? style : key,
+          name: key,
+          type: key === 'candle' ? 'candlestick' : key === 'volume' ? 'bar' : 'line',
+          xAxisIndex: panel,
+          yAxisIndex: panel,
+          encode: { x: 0, y: key === 'candle' ? [1, 2, 3, 4] : 1 },
+          showSymbol: false,
+          sampling: 'lttb',
+          large: key === 'candle',
+          largeThreshold: 1600,
+          areaStyle: key === 'close' && style === 'Area' ? { opacity: 0.22 } : undefined,
+          lineStyle: { width: 1.5 },
+          itemStyle:
+            key === 'candle'
+              ? { color: up, color0: down, borderColor: up, borderColor0: down }
+              : key === 'volume'
+                ? { color: (p: { value: number[] }) => (p.value[2] > 0 ? up : down) }
+                : undefined
+        }
+      })
+    }
+  }
+  function flush() {
+    if (!dirty || !host.clientWidth || !host.clientHeight || !data.bars.length) return
+    dirty = false
+    const bar = data.bars.at(-1)!
+    const end = follow ? bar.t + data.seconds * 2000 : last
+    const start = follow ? Math.max(data.bars[0].t, (end ?? bar.t) - span) : first
+    const config = structural ? layout() : undefined
+    const active = trades.filter((t) => t.outcome === 'OPEN')
+    const marks = active.map((t) => {
+      const delta = (bar.c - t.entry / 100000) * (t.direction === 'UP' ? 1 : -1)
+      const pnl = delta === 0 ? 0 : delta > 0 ? (t.stake * t.payoutBps) / 10000 : -t.stake
+      return {
+        coord: [t.entrySecond * 1000, t.entry / 100000],
+        value:
+          Math.max(0, Math.ceil((Date.parse(t.expiresAt) - (Date.now() + clockOffset)) / 1000)) +
+          's ' +
+          (pnl >= 0 ? '+' : '') +
+          (pnl / 100).toFixed(2)
+      }
+    })
+    const series = keys.flatMap((key, n) => {
+      const values = data.columns[key] ?? []
+      const signature = values.length + '|' + values[0]?.[0] + '|' + values.at(-1)?.join(',')
+      if (n && !structural && drawn.get(key) === signature) return []
+      drawn.set(key, signature)
+      return [
+        {
+          ...config?.series[n],
+          id: key === 'close' ? style : key,
+          data: values,
+          ...(n === 0
+            ? {
+                markLine: {
+                  symbol: 'none',
+                  silent: true,
+                  lineStyle: { type: 'dashed' },
+                  label: { position: 'insideEndTop' },
+                  data: [
+                    { yAxis: bar.c, label: { formatter: bar.c.toFixed(precision), position: 'end' } },
+                    ...alarms.map((yAxis) => ({ yAxis, name: 'Alarm', label: { formatter: 'Alarm' } })),
+                    ...active.map((t) => ({
+                      yAxis: t.entry / 100000,
+                      label: { formatter: 'Entry #' + t.id }
+                    }))
+                  ]
+                },
+                markPoint: { symbolSize: 9, label: { position: 'top', formatter: '{c}' }, data: marks }
+              }
+            : {})
+        }
+      ]
+    })
+    chart.setOption(
+      {
+        ...config,
+        series,
+        dataZoom: ['inside', 'slider'].map((_, n) => ({
+          ...config?.dataZoom[n],
+          startValue: start,
+          endValue: end
+        })),
+        graphic: trends.map(([a, b], index) => {
+          const [x1, y1] = chart.convertToPixel({ gridIndex: 0 }, a) as Point
+          const [x2, y2] = chart.convertToPixel({ gridIndex: 0 }, b) as Point
+          return {
+            id: 'trend' + index,
+            type: 'line',
+            silent: true,
+            shape: { x1, y1, x2, y2 },
+            style: { stroke: ink, lineWidth: 2 }
+          }
+        })
+      },
+      {
+        notMerge: false,
+        lazyUpdate: true,
+        ...(structural ? { replaceMerge: ['series', 'grid', 'xAxis', 'yAxis'] } : {})
+      }
+    )
+    structural = false
+  }
+  const timer = window.setInterval(flush, 100)
+  const resize = new ResizeObserver(() => {
+    chart.resize()
+    dirty = true
+  })
+  resize.observe(host)
+  return {
+    update(price: number, ts?: number) {
+      if (ts !== undefined) clockOffset = ts - Date.now()
+      if (previous !== undefined) {
+        const old = previous
+        alarms = alarms.filter((level) => {
+          if (old !== price && (old - level) * (price - level) <= 0) {
+            onAlarm(level)
+            notify()
+            return false
+          }
+          return true
+        })
+      }
+      previous = price
+      dirty = true
+    },
+    settings(s: Style, i: Indicator[]) {
+      style = s
+      indicators = i
+      structural = dirty = true
+    },
+    tool(value: string) {
+      tool = value
+      pending = undefined
+      if (value === 'alarm' && typeof AudioContext !== 'undefined') {
+        audio ??= new AudioContext()
+        void audio.resume().catch(() => {})
+      }
+    },
+    clear() {
+      alarms = []
+      dirty = true
+    },
+    live() {
+      follow = true
+      onHistory(false)
+      dirty = true
+    },
+    trades(next: Prediction[]) {
+      trades = next
+      dirty = true
+    },
+    result(t: Prediction) {
+      if (t.exit === null || !t.exitSecond || !chart.getOption()) return
+      const [x, y] = chart.convertToPixel({ gridIndex: 0 }, [t.exitSecond * 1000, t.exit / 100000]) as Point
+      const node = document.createElement('div'),
+        net = (t.credit - t.stake) / 100
+      node.className = 'chart-result'
+      node.style.cssText = 'left:' + x + 'px;top:' + y + 'px;color:' + (net >= 0 ? up : down)
+      node.textContent = (net < 0 ? '−' : '+') + '$' + Math.abs(net).toFixed(2)
+      const accessible = document.createElement('span')
+      accessible.className = 'sr-only'
+      accessible.textContent = 'Trade #' + t.id + ' result'
+      node.prepend(accessible)
+      node.setAttribute('role', 'status')
+      node.onanimationend = () => node.remove()
+      host.append(node)
+    },
+    dispose() {
+      clearInterval(timer)
+      resize.disconnect()
+      void audio?.close()
+      chart.dispose()
+    }
+  }
+}

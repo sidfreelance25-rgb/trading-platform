@@ -11,11 +11,12 @@ import (
 
 // Each cached minute holds the same deterministic second-by-second path used by settlement.
 // Only elapsed seconds are exposed by the history and streaming endpoints.
-const cacheMinutes = 16
+const cacheMinutes = 9
 
 type tickMinute struct {
 	start  int64
 	prices [60]int64
+	fine   [600]float64
 }
 type marketCache struct {
 	sync.RWMutex
@@ -25,7 +26,9 @@ type marketCache struct {
 func makeMinute(i instrument, start int64) tickMinute {
 	m := tickMinute{start: start}
 	for n := range m.prices {
-		m.prices[n] = i.price(start + int64(n))
+		path := i.secondPath(start + int64(n))
+		copy(m.fine[n*10:], path[:])
+		m.prices[n] = int64(path[0])
 	}
 	return m
 }
@@ -67,7 +70,7 @@ func (s *Service) RunMarketFeed(ctx context.Context) {
 		var err error
 		if !initialized {
 			// Bootstrap enough history for the largest initial chart (120 five-minute candles).
-			err = s.db.QueryRow(ctx, "SELECT COALESCE(max(minute)+60,$1::bigint) FROM simulator.otc_minutes", minute-600*60).Scan(&next)
+			err = s.db.QueryRow(ctx, "SELECT COALESCE(max(minute)+60,$1::bigint) FROM simulator.otc_fast_minutes", minute-600*60).Scan(&next)
 			initialized = err == nil
 		}
 		if err == nil && next < minute {
@@ -79,7 +82,7 @@ func (s *Service) RunMarketFeed(ctx context.Context) {
 						continue
 					}
 					block := makeMinute(i, start)
-					batch.Queue("INSERT INTO simulator.otc_minutes(instrument,minute,prices) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", i.ID, start, block.prices[:])
+					batch.Queue("INSERT INTO simulator.otc_fast_minutes(instrument,minute,prices,fine) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING", i.ID, start, block.prices[:], block.fine[:])
 				}
 			}
 			// pgx runs the batch in one implicit transaction; advance only after commit.
@@ -123,14 +126,14 @@ func (s *Service) marketMinutes(ctx context.Context, i instrument, first, last i
 	if last < first || s.db == nil {
 		return blocks, nil
 	}
-	rows, err := s.db.Query(ctx, "SELECT minute,prices FROM simulator.otc_minutes WHERE instrument=$1 AND minute BETWEEN $2 AND $3", i.ID, first, last)
+	rows, err := s.db.Query(ctx, "SELECT minute,prices,fine FROM simulator.otc_fast_minutes WHERE instrument=$1 AND minute BETWEEN $2 AND $3", i.ID, first, last)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var m tickMinute
-		if err := rows.Scan(&m.start, &m.prices); err != nil {
+		if err := rows.Scan(&m.start, &m.prices, &m.fine); err != nil {
 			return nil, err
 		}
 		blocks[m.start] = m

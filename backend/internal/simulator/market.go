@@ -163,6 +163,9 @@ func (s *Service) marketHistory(w http.ResponseWriter, r *http.Request) error {
 		}
 		end = before - 1
 	}
+	if r.URL.Query().Get("rate") == "10" {
+		return s.smoothHistory(w, r, i, interval, end)
+	}
 	cutoff := end
 	items := make([]candle, 120)
 	first := end - end%interval - int64(len(items)-1)*interval
@@ -211,6 +214,9 @@ func (s *Service) marketSocket(w http.ResponseWriter, r *http.Request) error {
 	}
 	defer conn.CloseNow()
 	ctx := conn.CloseRead(r.Context())
+	if r.URL.Query().Get("rate") == "10" {
+		return s.smoothSocket(ctx, conn, i, interval, resumeSequence(r))
+	}
 	ticker := time.NewTicker(250 * time.Millisecond)
 	defer ticker.Stop()
 	var last int64

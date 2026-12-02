@@ -101,14 +101,15 @@ export function MarketChart({ pinOwner, instrument, markets, predictions, onMark
     const setData = (items: Candle[]) => {
       const bars = items.map(plot)
       const closes = items.map(linePoint)
+      completed.length = 0
       series.setData(bars)
       bar.setData(bars)
       line.setData(closes)
       area.setData(closes)
     }
     const path = '/instruments/' + instrument.id + '/candles'
-    const intervalQuery = '?interval=' + interval
-    const historyQuery = (first?: number) => first ? '?before=' + first + '&interval=' + interval : intervalQuery
+    const intervalQuery = '?rate=10&interval=' + interval
+    const historyQuery = (first?: number) => first ? '?before=' + first + '&rate=10&interval=' + interval : intervalQuery
     const controller = new AbortController()
     let candles: Candle[] = []
     let ws: WebSocket | undefined
@@ -127,9 +128,30 @@ export function MarketChart({ pinOwner, instrument, markets, predictions, onMark
       }
     }
 
+    let displayed = 0, displayFrom = 0, candleTime = 0, animationStart = 0, frameId = 0
+    const completed: Candle[] = []
+    function draw(c: Candle) {
+      series.update(plot(c)); bar.update(plot(c)); line.update(linePoint(c)); area.update(linePoint(c))
+    }
+    function animate(now: number) {
+      for (const closed of completed.splice(0)) draw(closed)
+      const c = candles.at(-1)
+      if (loaded && c && c.time === candleTime) {
+        const t = Math.min(1, (now-animationStart)/100)
+        displayed = displayFrom + (c.close-displayFrom)*t*(2-t)
+        draw({...c, close: displayed, high: Math.max(c.high, displayed), low: Math.min(c.low, displayed)})
+        if(timeScale.scrollPosition() >= 0) {
+          const fraction = Math.min(1,(lastSequence/10-c.time+Math.max(0,now-animationStart)/1000)/interval)
+          timeScale.scrollToPosition(timeScale.width()/timeScale.options().barSpacing*.4+fraction,false)
+        }
+      }
+      frameId=requestAnimationFrame(animate)
+    }
+    frameId=requestAnimationFrame(animate)
     const apply = (tick: MarketTick) => {
       if (tick.sequence < lastSequence || (receivedLiveTick && tick.sequence === lastSequence)) return
       if (lastSequence && tick.sequence > lastSequence + 1) {
+        lastSequence = 0
         ws?.close()
         return
       }
@@ -141,17 +163,11 @@ export function MarketChart({ pinOwner, instrument, markets, predictions, onMark
       if (candles.length > 960) {
         candles = candles.slice(-840)
         setData(candles)
-      } else {
-        series.update(plot(tick.candle))
-        line.update(linePoint(tick.candle))
-        bar.update(plot(tick.candle))
-        area.update(linePoint(tick.candle))
       }
-      if (tail && tail.time !== tick.candle.time) {
-        const offset = timeScale.scrollPosition()
-        const visibleBars = timeScale.width() / timeScale.options().barSpacing
-        if (offset >= 0 && offset < visibleBars * 0.16) centerLiveCandle()
-      }
+      if (tail && tail.time !== tick.candle.time) completed.push(tail)
+      displayFrom = candleTime === tick.candle.time ? displayed : tick.candle.open
+      candleTime = tick.candle.time
+      animationStart = performance.now()
       setOpen(tick.candle.open)
       setLast(tick.price)
       onQuote(instrument.id, tick.price)
@@ -163,11 +179,12 @@ export function MarketChart({ pinOwner, instrument, markets, predictions, onMark
     }
 
     const connect = () => {
-      loaded = false
-      lastSequence = 0
+      const resume = lastSequence > 0 && performance.now() - animationStart < 490000
+      loaded = resume
+      if (!resume) lastSequence = 0
       receivedLiveTick = false
       const queued: MarketTick[] = []
-      ws = socket('/ws/market/' + instrument.id + intervalQuery)
+      ws = socket('/ws/market/' + instrument.id + intervalQuery + (resume ? "&after="+lastSequence : ""))
       const current = ws
       watchdog = window.setTimeout(() => current.close(), 5000)
       current.onmessage = (event) => {
@@ -176,6 +193,7 @@ export function MarketChart({ pinOwner, instrument, markets, predictions, onMark
         else queued.push(tick)
       }
       current.onopen = async () => {
+        if (resume) return
         try {
           const history = await api<History>(path + historyQuery(), { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]) })
           const data = history.candles
@@ -232,6 +250,7 @@ export function MarketChart({ pinOwner, instrument, markets, predictions, onMark
     }
 
     return () => {
+      cancelAnimationFrame(frameId)
       controller.abort()
       window.clearTimeout(retry)
       window.clearTimeout(watchdog)

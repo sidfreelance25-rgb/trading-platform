@@ -51,7 +51,7 @@ func run() error {
 	otcIDs := simulator.OTCInstrumentIDs()
 	router := routes(func(ctx context.Context) error {
 		var ready bool
-		err := pool.QueryRow(ctx, `SELECT to_regclass('simulator.pending_orders') IS NOT NULL AND to_regclass('simulator.otc_minutes') IS NOT NULL AND to_regclass('simulator.admin_actions') IS NOT NULL
+		err := pool.QueryRow(ctx, `SELECT to_regclass('simulator.pending_orders') IS NOT NULL AND to_regclass('simulator.otc_fast_minutes') IS NOT NULL AND to_regclass('simulator.admin_actions') IS NOT NULL
 			AND to_regclass('simulator.accounts_current_email_key') IS NOT NULL
 			AND to_regclass('simulator.admin_login_limits') IS NOT NULL AND (
 			SELECT count(*) FROM simulator.instrument_policies

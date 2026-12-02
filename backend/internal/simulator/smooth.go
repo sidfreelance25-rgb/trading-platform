@@ -1,0 +1,136 @@
+package simulator
+
+import (
+	"context"
+	"math"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
+)
+
+// Bridge between settlement marks so every whole-second price remains reproducible.
+func (i instrument) secondPath(sec int64) [10]float64 {
+	var p [10]float64
+	start, end := float64(i.price(sec)), float64(i.price(sec+1))
+	seed := otcDraw(uint64(i.Base), sec)
+	sigma := float64(i.Swing) * (.002 + .001*float64(otcPath(uint64(i.Base), sec, 110))/float64(otcScale))
+	var noise [11]float64
+	for j := 1; j <= 10; j++ {
+		seed = mixPriceSeed(seed + 1)
+		u := (float64(seed>>12) + .5) / (1 << 52)
+		// Inverse CDF of Student's t with two degrees of freedom, bounded in the tails.
+		shock := (2*u - 1) / math.Sqrt(2*u*(1-u))
+		noise[j] = noise[j-1] + sigma*math.Sqrt(.1)*max(-3., min(3., shock))
+	}
+	for j := range p {
+		f := float64(j) / 10
+		p[j] = start + (end-start)*f + noise[j] - f*noise[10]
+	}
+	return p
+}
+
+type smoothBar struct {
+	Time  int64   `json:"time"`
+	Open  float64 `json:"open"`
+	High  float64 `json:"high"`
+	Low   float64 `json:"low"`
+	Close float64 `json:"close"`
+}
+
+func (b *smoothBar) add(seq, interval int64, p float64) {
+	start := seq / 10 / interval * interval
+	if b.Time != start {
+		*b = smoothBar{start, p, p, p, p}
+		return
+	}
+	b.Close = p
+	b.High = max(b.High, p)
+	b.Low = min(b.Low, p)
+}
+func (s *Service) smoothPrice(i instrument, seq int64) float64 {
+	sec := seq / 10
+	s.marketCache.RLock()
+	if ring := s.marketCache.pairs[i.ID]; ring != nil {
+		m := &ring[(sec/60)%cacheMinutes]
+		if m.start == sec-sec%60 {
+			p := m.fine[seq%600]
+			s.marketCache.RUnlock()
+			return p
+		}
+	}
+	s.marketCache.RUnlock()
+	return i.secondPath(sec)[seq%10]
+}
+func (s *Service) smoothSocket(ctx context.Context, c *websocket.Conn, i instrument, interval, last int64) error {
+	origin := s.now()
+	clock := time.Now()
+	seq := origin.UnixMilli() / 100
+	if last > 0 && seq-last <= 5000 && last <= seq {
+		seq = last + 1
+	}
+	var bar smoothBar
+	for n := seq / (interval * 10) * interval * 10; n < seq; n++ {
+		bar.add(n, interval, s.smoothPrice(i, n))
+	}
+	for ctx.Err() == nil {
+		deadline := clock.Add(time.Duration(seq*100-origin.UnixMilli()) * time.Millisecond)
+		timer := time.NewTimer(time.Until(deadline))
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil
+		case <-timer.C:
+		}
+		p := s.smoothPrice(i, seq)
+		bar.add(seq, interval, p)
+		msg := struct {
+			Sequence   int64     `json:"sequence"`
+			ServerTime int64     `json:"serverTime"`
+			Price      float64   `json:"price"`
+			Candle     smoothBar `json:"candle"`
+		}{seq, seq * 100, p, bar}
+		wc, cancel := context.WithTimeout(ctx, 3*time.Second)
+		err := wsjson.Write(wc, c, msg)
+		cancel()
+		if err != nil {
+			return nil
+		}
+		seq++
+	}
+	return nil
+}
+func (s *Service) smoothHistory(w http.ResponseWriter, r *http.Request, i instrument, interval, end int64) error {
+	seq := s.now().UnixMilli() / 100
+	if r.URL.Query().Has("before") {
+		seq = end*10 + 9
+	}
+	first := seq/10/interval*interval - 119*interval
+	blocks, err := s.marketMinutes(r.Context(), i, first-first%60, seq/600*60)
+	if err != nil {
+		return err
+	}
+	bars := make([]smoothBar, 120)
+	for sec := first; sec <= seq/10; sec++ {
+		var path [10]float64
+		if m, ok := blocks[sec-sec%60]; ok {
+			copy(path[:], m.fine[(sec%60)*10:])
+		} else {
+			path = i.secondPath(sec)
+		}
+		for j, p := range path {
+			n := sec*10 + int64(j)
+			if n <= seq {
+				bars[(sec-first)/interval].add(n, interval, p)
+			}
+		}
+	}
+	writeJSON(w, 200, map[string]any{"candles": bars, "sequence": seq})
+	return nil
+}
+func resumeSequence(r *http.Request) int64 {
+	v, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+	return v
+}

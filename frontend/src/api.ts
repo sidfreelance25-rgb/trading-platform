@@ -46,7 +46,7 @@ export function socket(path: string) {
 const unitFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2, minimumFractionDigits: 2 })
 export const units = (minor: number) => unitFormatter.format(minor / 100)
 
-export const pricePrecision = (instrument: string) => instrument.split('-')[0].endsWith('JPY') ? 3 : 5
+export const pricePrecision = (instrument: string) => instrument === 'USDINR-OTC' ? 4 : 5
 export const price = (value: number, instrument: string) => (value / 100000).toFixed(pricePrecision(instrument))
 
 export function errorText(error: unknown) {

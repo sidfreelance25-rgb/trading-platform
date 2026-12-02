@@ -490,3 +490,28 @@ em{color:var(--teal);font-style:normal}
     to { opacity: 1; transform: translateY(0); }
   }
 }
+
+.trade-screen .trade-panel {
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.ticket-control {
+  padding: 7px 9px 4px;
+  background: #232624;
+  border-radius: 8px;
+  min-width: 0;
+}
+.trade-screen .ticket-control label { font-size: .75rem; color: #ced4d0; font-weight: 600; }
+.trade-screen .ticket-control .stake-field { background: transparent; border: 0; padding: 2px 0; }
+.trade-screen .ticket-control input { font-size: 1.15rem; font-weight: 650; }
+.trade-screen .ticket-control button { background: #303632; color: #eef4f0; border-radius: 5px; }
+.trade-screen .trade-directions .direction {
+  justify-content: space-between;
+  flex-direction: row-reverse;
+  padding-inline: 14px;
+  border-radius: 7px;
+  font-size: .95rem;
+  font-weight: 700;
+}
+.trade-screen .ticket-estimate { padding: 4px 0; }
+.trade-screen .trade-panel .recent-trades { padding-top: 5px; }

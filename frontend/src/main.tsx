@@ -225,26 +225,30 @@ function App() {
               <h2 id="trade-title">Order ticket</h2>
               <span className="ticket-pair">{market?.name || '—'}</span>
             </div>
-            <label htmlFor="amount">Amount <span>Virtual units</span></label>
-            <div className="stake-field">
-              <button onClick={() => setStake(String(Math.min(1000, Math.max(1, (Number(stake) || 0) - 5))))} aria-label="Decrease amount">−</button>
-              <input id="amount" type="text" inputMode="decimal" value={stake} maxLength={8} onChange={event => setStake(event.target.value)} />
-              <button onClick={() => setStake(String(Math.min(1000, Math.max(1, (Number(stake) || 0) + 5))))} aria-label="Increase amount">+</button>
+            <div className="ticket-control">
+              <label htmlFor="amount">Amount <span>Virtual units</span></label>
+              <div className="stake-field">
+                <button onClick={() => setStake(String(Math.min(1000, Math.max(1, (Number(stake) || 0) - 5))))} aria-label="Decrease amount">−</button>
+                <input id="amount" type="text" inputMode="decimal" value={stake} maxLength={8} onChange={event => setStake(event.target.value)} />
+                <button onClick={() => setStake(String(Math.min(1000, Math.max(1, (Number(stake) || 0) + 5))))} aria-label="Increase amount">+</button>
+              </div>
             </div>
-            <label htmlFor="duration">Duration <span>Seconds</span></label>
-            <div className="stake-field duration-field">
-              <button type="button" disabled={duration === minDuration} onClick={() => setDuration(value => Math.max(minDuration, value - 1))}
-                aria-label="Decrease duration">−</button>
-              <input id="duration" value={duration} readOnly />
-              <button type="button" disabled={duration === maxDuration} onClick={() => setDuration(value => Math.min(maxDuration, value + 1))}
-                aria-label="Increase duration">+</button>
+            <div className="ticket-control">
+              <label htmlFor="duration">Duration <span>Seconds</span></label>
+              <div className="stake-field duration-field">
+                <button type="button" disabled={duration === minDuration} onClick={() => setDuration(value => Math.max(minDuration, value - 1))}
+                  aria-label="Decrease duration">−</button>
+                <input id="duration" value={duration} readOnly />
+                <button type="button" disabled={duration === maxDuration} onClick={() => setDuration(value => Math.min(maxDuration, value + 1))}
+                  aria-label="Increase duration">+</button>
+              </div>
             </div>
-            <div className="ticket-estimate"><div className="quote"><span>Potential profit</span><strong className="positive">+{units(possibleProfit)}</strong></div>
-            <div className="quote fee"><span>Payout rate</span><span>{market ? (market.payoutBps / 100) + '%' : '—'}</span></div></div>
             <div className="trade-directions">
               <button className="direction up" disabled={!canSubmit} onClick={() => void place('UP')}><ArrowUpRight size={18} /> Buy</button>
               <button className="direction down" disabled={!canSubmit} onClick={() => void place('DOWN')}><ArrowDownRight size={18} /> Sell</button>
             </div>
+            <div className="ticket-estimate"><div className="quote"><span>Potential profit</span><strong className="positive">+{units(possibleProfit)}</strong></div>
+            <div className="quote fee"><span>Payout rate</span><span>{market ? (market.payoutBps / 100) + '%' : '—'}</span></div></div>
             {account && <RecentTrades predictions={predictions} onViewAll={() => setTab('positions')} />}
             <div className="trade-help" role="status" hidden={canSubmit && Boolean(account)}><CircleHelp size={15} />
               <span>{busy ? 'Submitting prediction…' : !market?.enabled ? 'This market is unavailable.' : !live ? 'Waiting for live prices.' :

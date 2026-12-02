@@ -96,3 +96,22 @@
   grid-template-rows: auto minmax(0, 1fr) auto;
   min-height: 0;
 }
+
+.live-price-guide {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  border-top: 1px dashed var(--plot-ink);
+}
+.live-price-guide span {
+  position: absolute;
+  left: 100%;
+  transform: translateY(-50%);
+  background: #1672cd;
+  color: white;
+  font: 600 11px/1.5 Roboto, sans-serif;
+  font-variant-numeric: tabular-nums;
+  padding: 0 5px;
+  border-radius: 6px;
+  white-space: nowrap;
+}

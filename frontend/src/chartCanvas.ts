@@ -39,6 +39,25 @@ export function canvas(
     down = color('down'),
     ink = color('ink'),
     gridColor = color('grid')
+  const plotLeft = 12, plotRight = 66
+  const priceGuide = document.createElement('div')
+  const priceTag = document.createElement('span')
+  priceGuide.className = 'live-price-guide'
+  priceGuide.hidden = true
+  priceGuide.append(priceTag)
+  host.append(priceGuide)
+  priceGuide.style.left = plotLeft + 'px'
+  priceGuide.style.right = plotRight + 'px'
+  chart.on('rendered', () => {
+    const bar = data.bars.at(-1)
+    if (!bar) return
+    const y = chart.convertToPixel({ yAxisIndex: 0 }, bar.c) as number
+    priceGuide.hidden = !Number.isFinite(y) || !chart.containPixel({ gridIndex: 0 }, [plotLeft + 1, y])
+    if (!priceGuide.hidden) {
+      priceGuide.style.top = y + 'px'
+      priceTag.textContent = bar.c.toFixed(precision)
+    }
+  })
   let style: Style = 'Candlestick',
     indicators: Indicator[] = [],
     structural = true,
@@ -145,7 +164,7 @@ export function canvas(
     let top = 3
     const grids = panes.map((_, n) => {
       const height = n ? small : available - small * (panes.length - 1)
-      const v = { left: 12, right: 66, top: top + '%', height: height - 2 + '%' }
+      const v = { left: plotLeft, right: plotRight, top: top + '%', height: height - 2 + '%' }
       top += height
       return v
     })
@@ -272,12 +291,6 @@ export function canvas(
                       name: 'Live candle', xAxis: bar.t, label: { show: false },
                       lineStyle: { color: ink, width: 1, type: 'dashed' }
                     },
-                    {
-                      name: 'Live price', yAxis: bar.c,
-                      lineStyle: { color: ink, width: 1, type: 'dashed' },
-                      label: { show: true, formatter: bar.c.toFixed(precision), position: 'end',
-                        distance: 1, color: '#fff', backgroundColor: '#1672cd', padding: [3, 5], borderRadius: 6 }
-                    },
                     ...alarms.map((yAxis) => ({ yAxis, name: 'Alarm', label: { formatter: 'Alarm' } })),
                     ...active.map((t) => ({
                       yAxis: t.entry / 100000,
@@ -392,6 +405,7 @@ export function canvas(
       clearInterval(timer)
       resize.disconnect()
       void audio?.close()
+      priceGuide.remove()
       chart.dispose()
     }
   }

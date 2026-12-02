@@ -308,19 +308,18 @@ export function canvas(
         series: [...series, {
           id: 'candle-guide',
           ...(structural ? {
-            type: 'custom', silent: true, clip: true, tooltip: { show: false },
+            type: 'custom', z: 1, silent: true, clip: true, tooltip: { show: false },
             encode: { x: 0, y: -1 },
             renderItem: (params: { coordSys: { y: number; height: number } }, api: {
               value: (dimension: number) => number; coord: (point: number[]) => number[]
             }) => {
-              const [x, wick] = api.coord([api.value(0), api.value(1)])
+              const [x] = api.coord([api.value(0), api.value(1)])
               const bottom = params.coordSys.y + params.coordSys.height
-              if (wick + 1 >= bottom) return
-              return { type: 'line', shape: { x1: x, x2: x, y1: wick + 1, y2: bottom },
+              return { type: 'line', shape: { x1: x, x2: x, y1: params.coordSys.y, y2: bottom },
                 style: { stroke: ink, opacity: 0.8, lineWidth: 1, lineDash: [4, 3] } }
             }
           } : {}),
-          data: [[bar.t, style === 'Candlestick' ? bar.l : bar.c]]
+          data: [[bar.t, bar.c]]
         }],
         dataZoom: [{
           ...config?.dataZoom[0],

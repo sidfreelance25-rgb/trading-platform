@@ -127,7 +127,7 @@ function AdminHistory({ view, customer, clearCustomer }: { view: HistoryView; cu
         {view === 'actions' && <><th>Actor</th><th>Reason</th></>}<th>Time</th></tr></thead>
       <tbody>{page.items.map(item => <tr key={item.id}>
         <td>{item.id}</td><td>{item.accountId}</td><td>{item.email}{item.deleted && <span className="deleted-account-badge">Deleted</span>}</td><td>{item.kind}</td><td>{units(item.amount)}</td>
-        {view === 'trades' && <><td>{item.market}</td><td>{item.direction === 'UP' ? 'Buy' : 'Sell'}</td><td>{item.duration}s</td>
+        {view === 'trades' && <><td>{item.market}</td><td>{item.direction === 'UP' ? 'Up' : 'Down'}</td><td>{item.duration}s</td>
           <td>{item.entry == null ? '—' : price(item.entry, item.market ?? '')}</td>
           <td>{item.exit == null ? '—' : price(item.exit, item.market ?? '')}</td><td>{units(item.balance)}</td></>}
         {view === 'transactions' && <><td>{units(item.balance)}</td><td>{item.tradeId ?? '—'}</td></>}

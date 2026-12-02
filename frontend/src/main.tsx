@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import '@fontsource/roboto/latin-400.css'
+import '@fontsource/roboto/latin-500.css'
+import '@fontsource/roboto/latin-700.css'
 import { Activity, ArrowDownRight, ArrowUpRight, CircleHelp, ChartCandlestick, History, ShieldCheck, Info, Settings, UserRound, LogOut, Wallet } from 'lucide-react'
 import { AdminPage } from './AdminPage'
 import { FundingPage } from './FundingPage'
@@ -9,6 +12,7 @@ import { requestId, api, APIError, errorText, price, socket, units, type Account
 import { Landing, Brand, AuthPage, Profile, DemoButton } from './Pages'
 import './styles.css'
 import './workspace.css'
+import './theme.css'
 
 const minDuration = 5
 const maxDuration = 60
@@ -178,7 +182,7 @@ function App() {
   return (
     <div className="trade-screen">
       <header className="topbar">
-        <Brand/><span className="topbar-label">Trading workspace</span>
+        <Brand/><nav className="mode-tabs" aria-label="Trading mode"><span aria-current="true">Fixed Time</span></nav>
         <div className="account-tools">
           {account ? <>
             <div className="balance"><Wallet size={17} /><span><small>{account?.email.endsWith('@guest.invalid') ? 'Demo balance' : 'Wallet balance'}</small><strong>{units(account.balance)}</strong></span></div>
@@ -215,11 +219,14 @@ function App() {
           {account && <button className="rail-desktop-only" type="button" disabled={busy} onClick={() => void signOut()}><LogOut size={19}/><span>Sign out</span></button>}
         </nav>
         <div className="terminal" hidden={tab !== 'trade'}>
+          <div className="chart-column">
           {market ? <MarketChart pinOwner={account?.email ?? "visitor"} instrument={market} markets={markets} predictions={account ? predictions : []}
             onMarketChange={id => { setLive(false); setMarketId(id) }} onStatus={setLive} onClock={onClock} /> :
             <section className="panel market-empty"><p role="status">{marketError || 'Loading markets…'}</p>
               {marketError && <button className="secondary-button" onClick={() => void loadMarkets()}>Retry</button>}
             </section>}
+            {account && <OpenTradesStrip predictions={predictions} offset={offset} />}
+          </div>
           <section className="panel trade-panel" aria-labelledby="trade-title">
             <div className="trade-heading">
               <h2 id="trade-title">Order ticket</h2>
@@ -244,8 +251,8 @@ function App() {
               </div>
             </div>
             <div className="trade-directions">
-              <button className="direction up" disabled={!canSubmit} onClick={() => void place('UP')}><ArrowUpRight size={18} /> Buy</button>
-              <button className="direction down" disabled={!canSubmit} onClick={() => void place('DOWN')}><ArrowDownRight size={18} /> Sell</button>
+              <button className="direction up" disabled={!canSubmit} onClick={() => void place('UP')}><ArrowUpRight size={20} /> Up</button>
+              <button className="direction down" disabled={!canSubmit} onClick={() => void place('DOWN')}><ArrowDownRight size={20} /> Down</button>
             </div>
             <div className="ticket-estimate"><div className="quote"><span>Potential profit</span><strong className="positive">+{units(possibleProfit)}</strong></div>
             <div className="quote fee"><span>Payout rate</span><span>{market ? (market.payoutBps / 100) + '%' : '—'}</span></div></div>
@@ -263,7 +270,7 @@ function App() {
         <section className="panel history-panel" hidden={tab === 'trade'}>
           <h2>{{trade: '', info: 'Pair information', positions: 'Trades', wallet: 'Wallet activity', security: 'Security'}[tab]}</h2>
           {tab === 'info' ? <div className="pair-detail"><h3>{market?.name || 'Loading market…'}</h3>
-            <p>Synthetic OTC prices update every second. Buy predicts a higher expiry price and Sell predicts a lower one.</p>
+            <p>Synthetic OTC prices update every second. Up predicts a higher expiry price and Down predicts a lower one.</p>
             <p>Payout rate · {market ? market.payoutBps / 100 + '%' : '—'}</p>
             <p>Available expiries · {minDuration}–{maxDuration} seconds</p>
           </div> : !account ? <div className="empty-state"><Activity size={23} /><p>Sign in to view your demo account activity.</p></div> :
@@ -288,6 +295,28 @@ function App() {
   )
 }
 
+function OpenTradesStrip({ predictions, offset }: { predictions: Prediction[]; offset: { current: number } }) {
+  const open = predictions.filter(item => item.outcome === 'OPEN')
+  const [clock, setClock] = useState(Date.now())
+  useEffect(() => {
+    if (!open.length) return
+    const update = () => setClock(Date.now() + offset.current)
+    update()
+    const timer = window.setInterval(update, 250)
+    return () => window.clearInterval(timer)
+  }, [open.length, offset])
+  return <div className="open-trades" role="list" aria-label="Open trades">
+    {open.length ? open.map(trade => {
+      const left = Math.max(0, Math.ceil((Date.parse(trade.expiresAt) - clock) / 1000))
+      return <div role="listitem" className={'open-trade ' + (trade.direction === 'UP' ? 'up' : 'down')} key={trade.id}>
+        {trade.direction === 'UP' ? <ArrowUpRight size={16} /> : <ArrowDownRight size={16} />}
+        <span>{trade.instrument}</span><strong>{units(trade.stake)}</strong>
+        <time>{left ? (left >= 60 ? Math.floor(left / 60) + 'm ' : '') + (left % 60) + 's' : 'Settling'}</time>
+      </div>
+    }) : <span className="open-trades-empty">No open trades</span>}
+  </div>
+}
+
 const settledLabels = { WIN: 'Won', LOSS: 'Lost', REFUND: 'Refunded' }
 
 function RecentTrades({ predictions, onViewAll }: { predictions: Prediction[]; onViewAll: () => void }) {
@@ -299,7 +328,7 @@ function RecentTrades({ predictions, onViewAll }: { predictions: Prediction[]; o
     {predictions.length ? <ul>{predictions.map(trade => {
       const net = trade.credit - trade.stake
       return <li key={trade.id}>
-        <span><strong>{trade.instrument}</strong><small>{trade.direction === 'UP' ? 'Buy' : 'Sell'} · {units(trade.stake)}</small></span>
+        <span><strong>{trade.instrument}</strong><small>{trade.direction === 'UP' ? 'Up' : 'Down'} · {units(trade.stake)}</small></span>
         <span className="recent-trade-result">
           <span className={'outcome ' + trade.outcome.toLowerCase()}>
             {trade.outcome === 'OPEN' ? 'Open' : settledLabels[trade.outcome]}
@@ -329,7 +358,7 @@ function Positions({ predictions, offset }: { predictions: Prediction[]; offset:
     <tbody>{predictions.map(item => {
       const seconds = Math.max(0, Math.ceil((Date.parse(item.expiresAt) - clock) / 1000))
       return <tr key={item.id}>
-        <td>{item.instrument}</td><td className={item.direction === 'UP' ? 'positive' : 'negative'}>{item.direction === 'UP' ? 'Buy' : 'Sell'}</td>
+        <td>{item.instrument}</td><td className={item.direction === 'UP' ? 'positive' : 'negative'}>{item.direction === 'UP' ? 'Up' : 'Down'}</td>
         <td>{units(item.stake)}</td><td>{price(item.entry, item.instrument)}</td><td>{item.exit === null ? '—' : price(item.exit, item.instrument)}</td>
         <td><span className={'outcome ' + item.outcome.toLowerCase()}>{item.outcome === 'OPEN' ? (seconds ? seconds + 's left' : 'Settling') :
           settledLabels[item.outcome]}</span></td>

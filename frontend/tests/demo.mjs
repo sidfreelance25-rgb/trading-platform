@@ -101,7 +101,7 @@ try {
   assert.equal(await duration.inputValue(), '7')
   const [accepted] = await Promise.all([
     page.waitForResponse(response => response.url().endsWith('/api/v1/predictions') && response.request().method() === 'POST'),
-    page.getByRole('button', { name: 'Buy', exact: true }).click(),
+    page.getByRole('button', { name: 'Up', exact: true }).click(),
   ])
   assert.equal(accepted.status(), 201)
   const trade = await accepted.json()

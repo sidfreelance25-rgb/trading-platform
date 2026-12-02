@@ -77,24 +77,24 @@ export function MarketChart({ pinOwner, instrument, markets, predictions, onMark
     setHistoryError('')
     const chart = createChart(host.current, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: '#101010' }, textColor: '#c3c6c4', attributionLogo: true },
-      grid: { vertLines: { color: '#292c2a' }, horzLines: { color: '#292c2a' } },
+      layout: { background: { type: ColorType.Solid, color: '#141414' }, textColor: 'rgba(229,255,255,0.56)', fontFamily: 'Roboto, Arial, sans-serif', fontSize: 12, attributionLogo: true },
+      grid: { vertLines: { color: 'rgba(255,255,255,0.05)' }, horzLines: { color: 'rgba(255,255,255,0.05)' } },
       crosshair: { mode: CrosshairMode.Normal },
-      rightPriceScale: { borderColor: '#373a38' },
-      timeScale: { timeVisible: true, secondsVisible: true, borderColor: '#373a38', rightOffset: 4 },
+      rightPriceScale: { borderColor: 'rgba(255,255,255,0.08)' },
+      timeScale: { timeVisible: true, secondsVisible: true, borderColor: 'rgba(255,255,255,0.08)', rightOffset: 4 },
     })
     const precision = pricePrecision(instrument.id)
     const series = chart.addSeries(CandlestickSeries, {
-      upColor: '#32cc78', downColor: '#ff565e', borderVisible: false, wickUpColor: '#32cc78', wickDownColor: '#ff565e',
+      upColor: '#28bd66', downColor: '#ff5765', borderVisible: false, wickUpColor: '#28bd66', wickDownColor: '#ff5765',
       priceFormat: { type: 'price', precision, minMove: 10 ** -precision },
     })
     const line = chart.addSeries(LineSeries, {
-      color: '#53dfbe', lineWidth: 2, visible: false,
+      color: '#66ffe5', lineWidth: 2, visible: false,
       priceFormat: { type: 'price', precision, minMove: 10 ** -precision },
     })
     const priceFormat = { type: 'price' as const, precision, minMove: 10 ** -precision }
-    const area = chart.addSeries(AreaSeries, { priceFormat, visible: false, lineColor: '#85bafe', topColor: '#598fe480', bottomColor: '#598fe405' })
-    const bar = chart.addSeries(BarSeries, { priceFormat, visible: false, upColor: '#32cc78', downColor: '#ff565e' })
+    const area = chart.addSeries(AreaSeries, { priceFormat, visible: false, lineColor: '#66ccff', topColor: '#66ccff55', bottomColor: '#66ccff05' })
+    const bar = chart.addSeries(BarSeries, { priceFormat, visible: false, upColor: '#28bd66', downColor: '#ff5765' })
     seriesRef.current = { candle: series, line, area, bar }
     const linePoint = (item: Candle) => ({ time: item.time as UTCTimestamp, value: item.close / 100000 })
     const setData = (items: Candle[]) => {
@@ -252,8 +252,8 @@ export function MarketChart({ pinOwner, instrument, markets, predictions, onMark
       const buy = trade.direction === 'UP'
       points.push({
         time: bucket(trade.entrySecond), price: trade.entry / 100000, position: buy ? 'atPriceBottom' : 'atPriceTop',
-        color: buy ? '#70e5ba' : '#ffa9ad', shape: buy ? 'arrowUp' : 'arrowDown',
-        text: (buy ? 'Buy ' : 'Sell ') + units(trade.stake),
+        color: buy ? '#38d67b' : '#ff5765', shape: buy ? 'arrowUp' : 'arrowDown',
+        text: (buy ? 'Up ' : 'Down ') + units(trade.stake),
       })
     }
     for (const { trade } of results) {
@@ -261,14 +261,14 @@ export function MarketChart({ pinOwner, instrument, markets, predictions, onMark
       const net = trade.credit - trade.stake
       points.push({
         time: bucket(trade.exitSecond), price: trade.exit / 100000, position: 'atPriceMiddle',
-        color: net > 0 ? '#bdec85' : net < 0 ? '#ffa9ad' : '#c3cbd1', shape: 'circle',
+        color: net > 0 ? '#38d67b' : net < 0 ? '#ff5765' : '#c3cbd1', shape: 'circle',
         text: resultLabel(trade),
       })
     }
     const markers = createSeriesMarkers(series, points.sort((a, b) => a.time - b.time))
     const lines = openTrades      .slice(0, 5).map(item => series.createPriceLine({
         price: item.entry / 100000,
-        color: item.direction === 'UP' ? '#32cc78' : '#ff565e',
+        color: item.direction === 'UP' ? '#28bd66' : '#ff5765',
         lineWidth: 1,
         lineStyle: LineStyle.Dashed,
         axisLabelVisible: true,
@@ -290,6 +290,7 @@ export function MarketChart({ pinOwner, instrument, markets, predictions, onMark
           <div className="chart-symbol">
             <MarketPicker key={pinOwner} owner={pinOwner} instrument={instrument} markets={markets} choose={onMarketChange}/>
             {instrument.source === 'synthetic_otc' && <span className="tag">Synthetic OTC</span>}
+            <span className="payout-badge" title="Payout rate">{instrument.payoutBps / 100}%</span>
           </div>
           <div className={rising ? 'market-price positive' : 'market-price negative'}>
             {last === undefined ? '—' : price(last, instrument.id)}

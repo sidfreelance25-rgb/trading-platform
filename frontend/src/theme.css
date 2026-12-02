@@ -212,8 +212,8 @@ th, td { border-color: var(--line); }
   border: 0;
   background: transparent;
   color: var(--contrast-primary);
-  font-size: 20px;
-  font-weight: 300;
+  font-size: 1rem;
+  font-weight: 400;
   line-height: 1;
   text-align: center;
 }
@@ -224,7 +224,7 @@ th, td { border-color: var(--line); }
   border: 1px solid #f2f2f205;
   border-radius: 11px;
   background: #201f1f;
-  color: var(--contrast-primary);
+  color: #ecf9f9ab;
   font-size: 20px;
 }
 .trade-screen .ticket-control button:hover:enabled {

@@ -46,10 +46,12 @@ export function MarketChart({
 }: Props) {
   type Menu = 'Candle interval' | 'Chart style' | 'Indicators' | 'Drawing tools'
   const [menu, setMenu] = useState<Menu | null>(null)
+  const [panelTitle, setPanelTitle] = useState<'Indicators' | 'Drawing tools'>('Indicators')
   const [search, setSearch] = useState('')
   const toolbar = useRef<HTMLDivElement>(null)
   const side = menu === 'Indicators' || menu === 'Drawing tools'
   function toggleMenu(next: Menu) {
+    if (next === 'Indicators' || next === 'Drawing tools') setPanelTitle(next)
     setMenu(menu === next ? null : next)
     setSearch('')
   }
@@ -258,13 +260,15 @@ export function MarketChart({
   return (
     <section
       className="chart-panel panel ec-panel"
+      data-panel-open={side}
       data-connection={status}
       data-light={light}
       aria-label="Market price chart"
     >
-      {side && <aside className="ec-analysis" aria-label={menu}>
-        <div className="ec-analysis-head"><strong>{menu}</strong><button aria-label="Close panel" onClick={() => setMenu(null)}><X size={18}/></button></div>
-        {menu === 'Indicators' ? <>
+      <div className="ec-analysis-slot" inert={!side} aria-hidden={!side}>
+      <aside className="ec-analysis" aria-label={panelTitle}>
+        <div className="ec-analysis-head"><strong>{panelTitle}</strong><button aria-label="Close panel" onClick={() => setMenu(null)}><X size={18}/></button></div>
+        {panelTitle === 'Indicators' ? <>
           <input type="search" aria-label="Search indicators" placeholder="Search indicators" value={search} onChange={e=>setSearch(e.target.value)}/>
           {overlays.filter(i=>i.toLowerCase().includes(search.trim().toLowerCase())).map(i=><label key={i}>
             <input type="checkbox" checked={indicators.includes(i)} onChange={()=>setIndicators(prev=>prev.includes(i)?prev.filter(x=>x!==i):[...prev,i])}/>{i}
@@ -275,7 +279,8 @@ export function MarketChart({
             <button key={id} aria-pressed={tool===id} onClick={()=>{setTool(id);setMenu(null)}}>{label}{tool===id && <Check size={16}/>}</button>)}
           <button onClick={()=>engine.current?.clear()}>Clear alarms</button>
         </>}
-      </aside>}
+      </aside>
+      </div>
       <div className="ec-stage">
         <div className="chart-canvas" ref={host} />
         <div className="ec-pair">

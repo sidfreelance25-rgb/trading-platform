@@ -31,7 +31,8 @@ export function canvas(
   data: ChartData,
   precision: number,
   onHistory: (v: boolean) => void,
-  onAlarm: (p: number) => void
+  onAlarm: (p: number) => void,
+  loadEarlier: () => void
 ) {
   const chart = init(host, undefined, { renderer: 'canvas' })
   const css = getComputedStyle(host)
@@ -87,6 +88,7 @@ export function canvas(
     liveEnd = last
     centerTarget = undefined
     onHistory(!follow)
+    if (!follow && first <= data.bars[0].t + data.seconds * 3000) loadEarlier()
     dirty = true
   })
   function zoomAt(clientX: number, clientY: number, factor: number) {

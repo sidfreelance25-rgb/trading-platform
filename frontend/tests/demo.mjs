@@ -54,7 +54,7 @@ try {
   await page.getByRole('link', { name: 'Wallet activity', exact: true }).click()
   await page.getByRole('cell', { name: 'Opening balance', exact: true }).waitFor()
   await page.getByRole('button', { name: 'Trade', exact: true }).click()
-  await page.getByText('Live', { exact: true }).waitFor()
+  await page.locator('[data-connection="Live"]').waitFor()
   assert.ok(await page.locator('.chart-canvas canvas').count())
   const marketSelect = page.getByRole('region', { name: 'Market price chart' }).getByLabel('Market', { exact: true })
   await marketSelect.click()
@@ -66,19 +66,15 @@ try {
   await picker.getByRole('button', {name:'Pin GBP / USD',exact:true}).click()
   await picker.getByRole('button', {name:'Select GBP / USD',exact:true}).click()
   assert.ok(await marketSelect.evaluate(select => document.activeElement === select))
-  await page.getByText('Live', { exact: true }).waitFor()
+  await page.locator('[data-connection="Live"]').waitFor()
   await page.locator('.ec-pair').getByRole('button', {name: 'Market', exact: true}).waitFor()
   await page.getByRole('combobox', { name: 'Candle interval' }).selectOption('15')
-  await page.getByText('Live', { exact: true }).waitFor()
+  await page.locator('[data-connection="Live"]').waitFor()
   await page.getByRole('combobox', { name: 'Chart style' }).selectOption('line')
-  const [history] = await Promise.all([
-    page.waitForResponse(response => response.url().includes('GBPUSD-OTC/candles?before=') && response.url().endsWith('interval=15') && response.ok()),
-    page.getByRole('button', { name: 'Load earlier' }).click(),
-  ])
-  assert.equal((await history.json()).candles.length, 120)
+  assert.equal(await page.getByRole('button', {name: 'Load earlier'}).count(), 0)
   skipQuote = true
-  await page.getByText('Reconnecting', { exact: true }).waitFor()
-  await page.getByText('Live', { exact: true }).waitFor()
+  await page.locator('[data-connection="Reconnecting"]').waitFor()
+  await page.locator('[data-connection="Live"]').waitFor()
 
   await page.goto(base + '/register')
   await page.getByLabel('Full name').fill('Browser tester')

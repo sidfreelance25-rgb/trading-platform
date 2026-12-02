@@ -272,7 +272,7 @@ th, td { border-color: var(--line); }
 .pair-flags img { box-shadow: 0 0 0 1px var(--surface-elevation-1); }
 
 @media (min-width: 701px) and (min-height: 521px) {
-  .trade-screen .desk { grid-template-columns: 72px minmax(0, 1fr); gap: 0 8px; padding: 0 12px 12px 4px; }
+  .trade-screen .desk { grid-template-columns: 72px minmax(0, 1fr); gap: 0 8px; padding: 0 12px 0 4px; }
   .trade-screen .terminal { grid-template-columns: minmax(0, 1fr) 240px; gap: 4px; }
 }
 @media (max-width: 700px) {

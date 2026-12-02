@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Maximize, ChartCandlestick, Activity, Pencil, History as HistoryIcon } from 'lucide-react'
+import { ChartCandlestick, Activity, Pencil } from 'lucide-react'
 import {
   api,
   pricePrecision,
@@ -44,8 +44,7 @@ export function MarketChart({
   light,
   feedUrl
 }: Props) {
-  const host = useRef<HTMLDivElement>(null),
-    frame = useRef<HTMLElement>(null)
+  const host = useRef<HTMLDivElement>(null)
   const engine = useRef<ReturnType<typeof canvas> | null>(null)
   const [interval, setInterval] = useState(5),
     [style, setStyle] = useState<Style>('Candlestick')
@@ -54,13 +53,12 @@ export function MarketChart({
   const [status, setStatus] = useState('Connecting')
   const [back, setBack] = useState(false),
     [notice, setNotice] = useState('')
-  const history = useRef<() => void>(() => {})
   const active = useRef(new Set<number>())
   useEffect(() => {
     if (!host.current) return
     const data = new ChartData(interval),
       plot = canvas(host.current, data, pricePrecision(instrument.id), setBack, (p) =>
-        setNotice('Price alarm · ' + p.toFixed(pricePrecision(instrument.id)))
+        setNotice('Price alarm · ' + p.toFixed(pricePrecision(instrument.id))), loadEarlier
       )
     engine.current = plot
     setStatus('Connecting')
@@ -85,8 +83,8 @@ export function MarketChart({
       setStatus('Live')
     }
     let fetching = false
-    history.current = async () => {
-      if (fetching || !data.bars.length || data.bars.length >= 3000) return
+    async function loadEarlier() {
+      if (demo || feedUrl || fetching || !data.bars.length || data.bars.length >= 3000) return
       fetching = true
       try {
         const before = data.bars[0].t / 1000
@@ -236,7 +234,7 @@ export function MarketChart({
   return (
     <section
       className="chart-panel panel ec-panel"
-      ref={frame}
+      data-connection={status}
       data-light={light}
       aria-label="Market price chart"
     >
@@ -244,24 +242,6 @@ export function MarketChart({
         <div className="chart-canvas" ref={host} />
         <div className="ec-pair">
           <MarketPicker key={pinOwner} owner={pinOwner} instrument={instrument} markets={markets} choose={onMarketChange}/>
-        </div>
-        <div className="chart-tools">
-          <span className={status === 'Live' ? 'connection live' : 'connection'}>
-            <i />
-            {status}
-          </span>
-          <button
-            className="icon-button"
-            type="button"
-            title="Toggle fullscreen"
-            aria-label="Toggle chart fullscreen"
-            onClick={() => {
-              if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
-              else void frame.current?.requestFullscreen().catch(() => {})
-            }}
-          >
-            <Maximize size={17} />
-          </button>
         </div>
         {back && (
           <button className="go-live" onClick={() => engine.current?.live()}>
@@ -303,7 +283,6 @@ export function MarketChart({
             </select>
           </label>
         </div>
-        {!demo && !feedUrl && <button className="ec-earlier" title="Load earlier" aria-label="Load earlier" onClick={() => history.current()}><HistoryIcon size={16}/></button>}
       </div>
     </section>
   )

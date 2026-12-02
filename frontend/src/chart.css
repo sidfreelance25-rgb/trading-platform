@@ -3,18 +3,20 @@
   --plot-down: #fa5362;
   --plot-ink: #aab8c6;
   --plot-grid: #28343e;
-  --plot-bg: var(--surface-basement);
+  --plot-bg: #0e0e0e;
+  --plot-edge: var(--surface-basement);
 }
 .ec-panel[data-light='true'] {
   --plot-ink: #465460;
   --plot-grid: #d5dce0;
   --plot-bg: #f7fafb;
+  --plot-edge: #f7fafb;
 }
 .ec-stage {
   position: relative;
   min-height: 0;
   overflow: hidden;
-  background: var(--plot-bg);
+  background: linear-gradient(to bottom, var(--plot-edge), var(--plot-bg) 9%, var(--plot-bg) 91%, var(--plot-edge));
 }
 .ec-stage .chart-canvas {
   position: absolute;
@@ -33,7 +35,7 @@
 .ec-notice {
   top: 38px;
 }
-.ec-controls, .ec-earlier {
+.ec-controls {
   position: absolute;
   bottom: 36px;
   z-index: 2;
@@ -45,7 +47,6 @@
   border-radius: 9px;
 }
 .ec-controls { left: 8px; display: grid; }
-.ec-earlier { right: 8px; padding: 7px; cursor: pointer; }
 .ec-controls .ec-control {
   position: relative; display: grid; place-items: center; margin: 0;
   width: 35px; height: 35px; font-size: 12px; font-weight: 600; cursor: pointer;
@@ -126,12 +127,11 @@
   box-shadow: none;
   padding: 0;
 }
-.ec-pair, .ec-stage > .chart-tools {
+.ec-pair {
   position: absolute;
   z-index: 2;
   top: 6px;
 }
 .ec-pair { left: 8px; }
-.ec-stage > .chart-tools { right: 8px; }
 .ec-stage .go-live { top: auto; bottom: 8px; }
 .ec-stage .ec-notice { top: 48px; }

@@ -98,7 +98,9 @@ export function canvas(
     }
   })
   function layout() {
-    const panes = ['price', 'volume', ...indicators.filter((x) => x === 'RSI' || x === 'MACD')]
+    const panes = ['price']
+    if (indicators.includes('Volume')) panes.push('volume')
+    panes.push(...indicators.filter((x) => x === 'RSI' || x === 'MACD'))
     const available = 84,
       small = panes.length === 2 ? 17 : 13
     let top = 3
@@ -108,7 +110,8 @@ export function canvas(
       top += height
       return v
     })
-    keys = [style === 'Candlestick' ? 'candle' : 'close', 'volume']
+    keys = [style === 'Candlestick' ? 'candle' : 'close']
+    if (indicators.includes('Volume')) keys.push('volume')
     if (indicators.includes('SMA')) keys.push('sma')
     if (indicators.includes('EMA')) keys.push('ema')
     if (indicators.includes('Bollinger')) keys.push('upper', 'lower')

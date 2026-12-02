@@ -1,6 +1,6 @@
 export type Bar = { t: number; o: number; h: number; l: number; c: number; v: number }
 export type Tick = { ts: number; price: number; seq: number; candle?: Bar }
-export const overlays = ['SMA', 'EMA', 'Bollinger', 'RSI', 'MACD'] as const
+export const overlays = ['Volume', 'SMA', 'EMA', 'Bollinger', 'RSI', 'MACD'] as const
 export type Indicator = (typeof overlays)[number]
 export type Style = 'Candlestick' | 'Line' | 'Area'
 export type Point = [number, number]

@@ -67,7 +67,7 @@ try {
   await picker.getByRole('button', {name:'Select GBP / USD',exact:true}).click()
   assert.ok(await marketSelect.evaluate(select => document.activeElement === select))
   await page.getByText('Live', { exact: true }).waitFor()
-  await page.locator('.chart-symbol').getByText('Synthetic OTC', { exact: true }).waitFor()
+  await page.locator('.ec-pair').getByRole('button', {name: 'Market', exact: true}).waitFor()
   await page.getByRole('combobox', { name: 'Candle interval' }).selectOption('15')
   await page.getByText('Live', { exact: true }).waitFor()
   await page.getByRole('combobox', { name: 'Chart style' }).selectOption('line')

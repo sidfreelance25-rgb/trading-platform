@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { Maximize, ChartCandlestick, Activity, Pencil, History as HistoryIcon } from 'lucide-react'
 import {
   api,
-  price,
   pricePrecision,
   socket,
   type Instrument,
@@ -52,9 +51,7 @@ export function MarketChart({
     [style, setStyle] = useState<Style>('Candlestick')
   const [indicators, setIndicators] = useState<Indicator[]>([]),
     [tool, setTool] = useState('pan')
-  const [status, setStatus] = useState('Connecting'),
-    [last, setLast] = useState<number>(),
-    [rising, setRising] = useState(true)
+  const [status, setStatus] = useState('Connecting')
   const [back, setBack] = useState(false),
     [notice, setNotice] = useState('')
   const history = useRef<() => void>(() => {})
@@ -67,7 +64,6 @@ export function MarketChart({
       )
     engine.current = plot
     setStatus('Connecting')
-    setLast(undefined)
     setNotice('')
     setBack(false)
     active.current.clear()
@@ -83,8 +79,6 @@ export function MarketChart({
       seq = tick.seq
       data.tick(tick)
       plot.update(tick.price, tick.ts)
-      setLast(tick.price * 1e5)
-      setRising(tick.price >= (data.bars.at(-1)?.o ?? tick.price))
       onClock(tick.ts - Date.now())
       onQuote(instrument.id, tick.price * 1e5)
       onStatus(true)
@@ -140,8 +134,6 @@ export function MarketChart({
           if (feedUrl && 't' in msg) {
             data.put(msg as Bar)
             plot.update(msg.c)
-            setLast(msg.c * 1e5)
-            setRising(msg.c >= msg.o)
             onQuote(instrument.id, msg.c * 1e5)
             onStatus(true)
             setStatus('Live')
@@ -248,24 +240,10 @@ export function MarketChart({
       data-light={light}
       aria-label="Market price chart"
     >
-      <div className="chart-top">
-        <div className="chart-quote">
-          <div className="chart-symbol">
-            <MarketPicker
-              key={pinOwner}
-              owner={pinOwner}
-              instrument={instrument}
-              markets={markets}
-              choose={onMarketChange}
-            />
-            {instrument.source === 'synthetic_otc' && <span className="tag">Synthetic OTC</span>}
-            <span className="payout-badge" title="Payout rate">
-              {instrument.payoutBps / 100}%
-            </span>
-          </div>
-          <div className={rising ? 'market-price positive' : 'market-price negative'}>
-            {last === undefined ? '—' : price(last, instrument.id)}
-          </div>
+      <div className="ec-stage">
+        <div className="chart-canvas" ref={host} />
+        <div className="ec-pair">
+          <MarketPicker key={pinOwner} owner={pinOwner} instrument={instrument} markets={markets} choose={onMarketChange}/>
         </div>
         <div className="chart-tools">
           <span className={status === 'Live' ? 'connection live' : 'connection'}>
@@ -285,9 +263,6 @@ export function MarketChart({
             <Maximize size={17} />
           </button>
         </div>
-      </div>
-      <div className="ec-stage">
-        <div className="chart-canvas" ref={host} />
         {back && (
           <button className="go-live" onClick={() => engine.current?.live()}>
             Go to live

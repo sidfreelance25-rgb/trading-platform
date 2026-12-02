@@ -281,7 +281,6 @@ function App() {
             <section className="panel market-empty"><p role="status">{marketError || 'Loading markets…'}</p>
               {marketError && <button className="secondary-button" onClick={() => void loadMarkets()}>Retry</button>}
             </section>}
-            {account && <OpenTradesStrip predictions={predictions} offset={offset} />}
           </div>
           <section className="panel trade-panel" aria-label="Order">
             <div className="ticket-control">
@@ -365,30 +364,6 @@ function App() {
     </div>
   )
 }
-
-function OpenTradesStrip({ predictions, offset }: { predictions: Prediction[]; offset: { current: number } }) {
-  const open = predictions.filter(item => item.outcome === 'OPEN')
-  const [clock, setClock] = useState(Date.now())
-  useEffect(() => {
-    if (!open.length) return
-    const update = () => setClock(Date.now() + offset.current)
-    update()
-    const timer = window.setInterval(update, 250)
-    return () => window.clearInterval(timer)
-  }, [open.length, offset])
-  return <div className="open-trades" role="list" aria-label="Open trades">
-    {open.length ? open.map(trade => {
-      const left = Math.max(0, Math.ceil((Date.parse(trade.expiresAt) - clock) / 1000))
-      return <div role="listitem" className={'open-trade ' + (trade.direction === 'UP' ? 'up' : 'down')} key={trade.id}>
-        {trade.direction === 'UP' ? <ArrowUpRight size={16} /> : <ArrowDownRight size={16} />}
-        <span>{trade.instrument}</span><strong>{units(trade.stake)}</strong>
-        <time>{left ? (left >= 60 ? Math.floor(left / 60) + 'm ' : '') + (left % 60) + 's' : 'Settling'}</time>
-      </div>
-    }) : <span className="open-trades-empty">No open trades</span>}
-  </div>
-}
-
-const settledLabels = { WIN: 'Won', LOSS: 'Lost', REFUND: 'Refunded' }
 
 function RecentTrades({ predictions, onViewAll }: { predictions: Prediction[]; onViewAll: () => void }) {
   return <section className="recent-trades" aria-labelledby="recent-trades-title">

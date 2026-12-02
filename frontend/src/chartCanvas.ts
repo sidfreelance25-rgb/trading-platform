@@ -159,7 +159,7 @@ export function canvas(
     const panes = ['price']
     if (indicators.includes('Volume')) panes.push('volume')
     panes.push(...indicators.filter((x) => x === 'RSI' || x === 'MACD'))
-    const available = 84,
+    const available = 91,
       small = panes.length === 2 ? 17 : 13
     let top = 3
     const grids = panes.map((_, n) => {
@@ -199,14 +199,11 @@ export function canvas(
         axisLabel: { color: ink },
         splitLine: { lineStyle: { color: gridColor } }
       })),
-      dataZoom: ['inside', 'slider'].map((type) => ({
-        type,
+      dataZoom: [{
+        type: 'inside',
         xAxisIndex: panes.map((_, n) => n),
-        filterMode: 'weakFilter',
-        height: 15,
-        bottom: 2,
-        showDetail: false
-      })),
+        filterMode: 'weakFilter'
+      }],
       series: keys.map((key) => {
         const panel =
           key === 'volume'
@@ -308,11 +305,11 @@ export function canvas(
       {
         ...config,
         series,
-        dataZoom: ['inside', 'slider'].map((_, n) => ({
-          ...config?.dataZoom[n],
+        dataZoom: [{
+          ...config?.dataZoom[0],
           startValue: start,
           endValue: end
-        })),
+        }],
         graphic: trends.map(([a, b], index) => {
           const [x1, y1] = chart.convertToPixel({ gridIndex: 0 }, a) as Point
           const [x2, y2] = chart.convertToPixel({ gridIndex: 0 }, b) as Point

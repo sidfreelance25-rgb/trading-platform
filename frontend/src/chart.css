@@ -115,3 +115,23 @@
   border-radius: 6px;
   white-space: nowrap;
 }
+
+.trade-screen .chart-column, .trade-screen .ec-panel.chart-panel, .ec-demo .ec-panel {
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0;
+}
+.trade-screen .ec-panel.chart-panel, .ec-demo .ec-panel {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0;
+}
+.ec-pair, .ec-stage > .chart-tools {
+  position: absolute;
+  z-index: 2;
+  top: 6px;
+}
+.ec-pair { left: 8px; }
+.ec-stage > .chart-tools { right: 8px; }
+.ec-stage .go-live { top: auto; bottom: 8px; }
+.ec-stage .ec-notice { top: 48px; }

@@ -1,10 +1,11 @@
+import logo from './assets/oxtobroker.svg?no-inline'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowRight, ArrowUpRight, ChartCandlestick, Eye, EyeOff, Fingerprint, PanelsTopLeft, ShieldCheck, Wallet } from 'lucide-react'
 import { api, APIError, errorText, price, units, type Account, type Candle, type Instrument } from './api'
 import { AccountSessions } from './Operations'
 
 export function Brand() {
-  return <a href="/" className="brand" aria-label="SimMarket home"><span className="brand-mark"><ChartCandlestick size={21}/></span>SimMarket</a>
+  return <a href="/" className="brand" aria-label="oxtobroker home"><img src={logo} width="36" height="36" alt=""/>oxtobroker</a>
 }
 
 function Header() {

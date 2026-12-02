@@ -441,5 +441,5 @@ const pages: Record<string, [string, React.ReactNode]> = {
   '/wallet/withdraw': ['Withdrawal', <FundingPage mode="withdraw"/>],
 }
 const [title,page] = pages[path] ?? ['Page unavailable', <a href="/">Return home</a>]
-document.title = title + ' · SimMarket'
+document.title = title + ' · oxtobroker'
 createRoot(document.getElementById('root')!).render(<Suspense fallback={<p>Loading chart…</p>}>{page}</Suspense>)

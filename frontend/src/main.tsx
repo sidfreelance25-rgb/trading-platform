@@ -365,6 +365,8 @@ function App() {
   )
 }
 
+const settledLabels = { WIN: 'Won', LOSS: 'Lost', REFUND: 'Refunded' }
+
 function RecentTrades({ predictions, onViewAll }: { predictions: Prediction[]; onViewAll: () => void }) {
   return <section className="recent-trades" aria-labelledby="recent-trades-title">
     <header>

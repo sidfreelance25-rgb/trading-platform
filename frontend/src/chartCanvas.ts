@@ -160,7 +160,7 @@ export function canvas(
       animation: false,
       useUTC: true,
       textStyle: { color: ink },
-      tooltip: { trigger: 'axis', renderMode: 'richText' },
+      tooltip: { trigger: 'axis', renderMode: 'richText', backgroundColor: color('bg'), textStyle: { color: ink }, valueFormatter: (value: number) => Number(value).toFixed(precision) },
       axisPointer: { link: [{ xAxisIndex: 'all' }] },
       grid: grids,
       xAxis: panes.map((_, gridIndex) => ({
@@ -169,7 +169,7 @@ export function canvas(
         max: () => data.bars.at(-1)!.t + span * 0.46,
         gridIndex,
         axisLabel: { show: gridIndex === panes.length - 1, color: ink, hideOverlap: true },
-        splitLine: { show: false }
+        splitLine: { show: true, lineStyle: { color: gridColor, opacity: 0.6 } }
       })),
       yAxis: panes.map((name, gridIndex) => ({
         name: name === 'price' ? '' : name,
@@ -268,7 +268,16 @@ export function canvas(
                   lineStyle: { type: 'dashed' },
                   label: { position: 'insideEndTop' },
                   data: [
-                    { yAxis: bar.c, label: { formatter: bar.c.toFixed(precision), position: 'end' } },
+                    {
+                      name: 'Live candle', xAxis: bar.t, label: { show: false },
+                      lineStyle: { color: ink, width: 1, type: 'dashed' }
+                    },
+                    {
+                      name: 'Live price', yAxis: bar.c,
+                      lineStyle: { color: ink, width: 1, type: 'dashed' },
+                      label: { show: true, formatter: bar.c.toFixed(precision), position: 'end',
+                        distance: 1, color: '#fff', backgroundColor: '#1672cd', padding: [3, 5], borderRadius: 6 }
+                    },
                     ...alarms.map((yAxis) => ({ yAxis, name: 'Alarm', label: { formatter: 'Alarm' } })),
                     ...active.map((t) => ({
                       yAxis: t.entry / 100000,

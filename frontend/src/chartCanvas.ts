@@ -349,9 +349,16 @@ export function canvas(
     structural = false
   }
   const timer = window.setInterval(flush, 100)
+  // Let the drawer slide at display refresh rate while batching expensive chart layouts.
+  let resizeTimer = 0
   const resize = new ResizeObserver(() => {
-    chart.resize()
-    dirty = true
+    if (resizeTimer) return
+    resizeTimer = window.setTimeout(() => {
+      resizeTimer = 0
+      if (chart.getWidth() === host.clientWidth && chart.getHeight() === host.clientHeight) return
+      chart.resize()
+      dirty = true
+    }, 32)
   })
   resize.observe(host)
   return {
@@ -419,6 +426,7 @@ export function canvas(
       gestures.abort()
       clearInterval(timer)
       resize.disconnect()
+      window.clearTimeout(resizeTimer)
       void audio?.close()
       priceGuide.remove()
       chart.dispose()

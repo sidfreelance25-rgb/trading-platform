@@ -77,7 +77,7 @@
   container-type: inline-size;
   grid-template-columns: auto minmax(0, 1fr);
   --drawer-width: min(264px, 43cqw);
-  --drawer-motion: 260ms cubic-bezier(.22,.68,.2,1);
+  --drawer-motion: 420ms cubic-bezier(.4,0,.2,1);
 }
 .ec-analysis-slot {
   width: 0;
@@ -96,10 +96,10 @@
   border-radius: 16px;
   color: var(--contrast-primary);
   background: var(--surface-canvas);
-  transform: translateX(-100%);
+  transform: translate3d(-100%,0,0);
   transition: transform var(--drawer-motion);
 }
-.ec-panel[data-panel-open=true] .ec-analysis { transform: translateX(0); }
+.ec-panel[data-panel-open=true] .ec-analysis { transform: translate3d(0,0,0); }
 .ec-analysis-head strong { font-size: 16px; font-weight: 600; }
 .ec-analysis input[type=checkbox] { accent-color: var(--positive); }
 .ec-analysis label:has(:checked) { background: var(--control-bg); }

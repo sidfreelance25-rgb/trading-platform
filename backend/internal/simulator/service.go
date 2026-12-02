@@ -16,6 +16,7 @@ import (
 )
 
 type Service struct {
+	marketCache    marketCache
 	db             *pgxpool.Pool
 	now            func() time.Time
 	secure         bool

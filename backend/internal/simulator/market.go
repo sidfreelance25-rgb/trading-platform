@@ -165,8 +165,24 @@ func (s *Service) marketHistory(w http.ResponseWriter, r *http.Request) error {
 	}
 	cutoff := end
 	items := make([]candle, 120)
+	first := end - end%interval - int64(len(items)-1)*interval
+	blocks, err := s.marketMinutes(r.Context(), i, first-first%60, end-end%60)
+	if err != nil {
+		return err
+	}
+	priceAt := func(second int64) int64 {
+		if block, ok := blocks[second-second%60]; ok {
+			return block.prices[second%60]
+		}
+		return i.price(second)
+	}
 	for idx := len(items) - 1; idx >= 0; idx-- {
-		items[idx] = i.candle(end, interval)
+		start := end - end%interval
+		open := priceAt(start)
+		items[idx] = candle{start, open, open, open, open}
+		for second := start + 1; second <= end; second++ {
+			items[idx].addTick(priceAt(second))
+		}
 		end = items[idx].Time - 1
 	}
 	writeJSON(w, 200, struct {
@@ -205,7 +221,19 @@ func (s *Service) marketSocket(w http.ResponseWriter, r *http.Request) error {
 		second := now.Unix()
 		if !sent || second != last {
 			if sent && second == last+1 && second%interval != 0 {
-				current.addTick(i.price(second))
+				price := int64(0)
+				s.marketCache.RLock()
+				if ring := s.marketCache.pairs[i.ID]; ring != nil {
+					block := &ring[(second/60)%cacheMinutes]
+					if block.start == second-second%60 {
+						price = block.prices[second%60]
+					}
+				}
+				s.marketCache.RUnlock()
+				if price == 0 {
+					price = i.price(second)
+				}
+				current.addTick(price)
 			} else {
 				current = i.candle(second, interval)
 			}

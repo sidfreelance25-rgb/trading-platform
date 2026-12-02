@@ -33,33 +33,37 @@
 .ec-notice {
   top: 38px;
 }
-.ec-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  align-items: center;
-  justify-content: flex-start;
-}
-.ec-controls details {
-  position: relative;
-}
-.ec-controls summary,
-.ec-controls button,
-.ec-controls select {
-  cursor: pointer;
-}
-.ec-controls details > div {
+.ec-controls, .ec-earlier {
   position: absolute;
-  bottom: 100%;
-  background: var(--plot-bg);
+  bottom: 36px;
+  z-index: 2;
+  background: color-mix(in srgb, var(--plot-bg) 58%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   color: var(--plot-ink);
-  padding: 8px;
-  z-index: 3;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: 9px;
 }
-.ec-controls label {
-  display: flex;
-  gap: 6px;
+.ec-controls { left: 8px; display: grid; }
+.ec-earlier { right: 8px; padding: 7px; cursor: pointer; }
+.ec-controls .ec-control {
+  position: relative; display: grid; place-items: center; margin: 0;
+  width: 35px; height: 35px; font-size: 12px; font-weight: 600; cursor: pointer;
 }
+.ec-control select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.ec-control:hover, .ec-control[data-active=true], .ec-controls details[open] summary { color: var(--plot-up); }
+.ec-control:focus-within, .ec-control:focus-visible { outline: 2px solid var(--plot-up); }
+.ec-control::-webkit-details-marker { display: none; }
+.ec-controls details > div {
+  position: absolute; left: calc(100% + 5px); bottom: 0;
+  display: grid; gap: 3px; background: var(--plot-bg); padding: 6px 10px;
+  border: 1px solid var(--plot-grid); border-radius: 8px;
+  max-height: min(150px, 47dvh); overflow-y: auto;
+}
+.ec-controls details label { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+@media (pointer: coarse) { .ec-controls .ec-control { width: 40px; height: 40px; } }
+@container (max-height: 210px) { .ec-controls { grid-auto-flow: column; } }
+.ec-stage { container-type: size; }
 .chart-result {
   position: absolute;
   pointer-events: none;

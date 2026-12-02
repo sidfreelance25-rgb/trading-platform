@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Maximize } from 'lucide-react'
+import { Maximize, ChartCandlestick, Activity, Pencil, History as HistoryIcon } from 'lucide-react'
 import {
   api,
   price,
@@ -298,50 +298,37 @@ export function MarketChart({
             {notice} ×
           </button>
         )}
-      </div>
-      <div className="chart-foot ec-controls">
-        <select aria-label="Candle interval" value={interval} onChange={(e) => setInterval(+e.target.value)}>
-          {[5, 15, 30, 60, 300].map((v) => (
-            <option key={v} value={v}>
-              {v < 60 ? v + 's' : v / 60 + 'm'}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Chart style"
-          value={style.toLowerCase()}
-          onChange={(e) => setStyle(e.target.selectedOptions[0].text as Style)}
-        >
-          {['Line', 'Area', 'Candlestick'].map((v) => (
-            <option key={v} value={v.toLowerCase()}>
-              {v}
-            </option>
-          ))}
-        </select>
-        <details>
-          <summary>Indicators</summary>
-          <div>
-            {overlays.map((i) => (
-              <label key={i}>
-                <input
-                  type="checkbox"
-                  checked={indicators.includes(i)}
-                  onChange={() =>
-                    setIndicators((prev) => (prev.includes(i) ? prev.filter((x) => x !== i) : [...prev, i]))
-                  }
-                />
-                {i}
-              </label>
-            ))}
-          </div>
-        </details>
-        <select aria-label="Chart tool" value={tool} onChange={(e) => setTool(e.target.value)}>
-          <option value="pan">Pan</option>
-          <option value="alarm">Tap for alarm</option>
-          <option value="trend">Two-tap trend</option>
-        </select>
-        {tool === 'alarm' && <button onClick={() => engine.current?.clear()}>Clear alarms</button>}
-        {!demo && !feedUrl && <button onClick={() => history.current()}>Load earlier</button>}
+        <div className="ec-controls" role="group" aria-label="Chart controls">
+          <label className="ec-control" title="Candle interval">
+            {interval < 60 ? interval + 's' : interval / 60 + 'm'}
+            <select aria-label="Candle interval" value={interval} onChange={e => setInterval(+e.target.value)}>
+              {[5, 15, 30, 60, 300].map(v => <option key={v} value={v}>{v < 60 ? v + 's' : v / 60 + 'm'}</option>)}
+            </select>
+          </label>
+          <label className="ec-control" title={'Chart style · ' + style}>
+            <ChartCandlestick size={17}/>
+            <select aria-label="Chart style" value={style.toLowerCase()} onChange={e => setStyle(e.target.selectedOptions[0].text as Style)}>
+              {['Line', 'Area', 'Candlestick'].map(v => <option key={v} value={v.toLowerCase()}>{v}</option>)}
+            </select>
+          </label>
+          <details onBlur={e => {if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false}}
+            onKeyDown={e => {if (e.key === 'Escape') {e.currentTarget.open = false; e.currentTarget.querySelector('summary')?.focus()}}}>
+            <summary className="ec-control" title="Indicators" aria-label="Indicators"><Activity size={17}/></summary>
+            <div>{overlays.map(i => <label key={i}><input type="checkbox" checked={indicators.includes(i)}
+              onChange={() => setIndicators(prev => prev.includes(i) ? prev.filter(x => x !== i) : [...prev, i])}/>{i}</label>)}</div>
+          </details>
+          <label className="ec-control" title={'Edit chart · ' + tool} data-active={tool !== 'pan'}>
+            <Pencil size={16}/>
+            <select aria-label="Chart tool" value={tool} onChange={e => {
+              if (e.target.value === 'clear') engine.current?.clear()
+              else setTool(e.target.value)
+            }}>
+              <option value="pan">Pan</option><option value="trend">Draw trend line · two taps</option>
+              <option value="alarm">Add price alarm</option><option value="clear">Clear alarms</option>
+            </select>
+          </label>
+        </div>
+        {!demo && !feedUrl && <button className="ec-earlier" title="Load earlier" aria-label="Load earlier" onClick={() => history.current()}><HistoryIcon size={16}/></button>}
       </div>
     </section>
   )

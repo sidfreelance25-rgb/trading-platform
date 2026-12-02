@@ -3,7 +3,7 @@
   --plot-down: #fa5362;
   --plot-ink: #aab8c6;
   --plot-grid: #28343e;
-  --plot-bg: #1c1f2d;
+  --plot-bg: var(--surface-basement);
 }
 .ec-panel[data-light='true'] {
   --plot-ink: #465460;

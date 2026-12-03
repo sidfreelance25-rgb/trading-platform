@@ -373,6 +373,26 @@ try {
   assert.ok(await canvas.evaluate(element => element.isConnected))
   assert.equal(await amount.inputValue(), '27')
   assert.equal(await page.getByRole('button', { name: 'Candle interval' }).textContent(), '15s')
+  const pickerButton = page.locator('.expiry-trigger')
+  const expiryDialog = page.getByRole('dialog', {name:'Trade expiry'})
+  await pickerButton.click()
+  await expiryDialog.getByRole('button', {name:'15:00',exact:true}).click()
+  assert.match(await pickerButton.innerText(), /15:00/)
+  const [longTrade] = await Promise.all([
+    page.waitForResponse(r => r.url().endsWith('/predictions') && r.request().method()==='POST'),
+    down.click(),
+  ])
+  assert.equal(longTrade.status(),201)
+  assert.equal((await longTrade.json()).duration,900)
+  await pickerButton.click()
+  await expiryDialog.getByRole('button', {name:'Time',exact:true}).click()
+  await expiryDialog.locator('.expiry-presets button').nth(3).click()
+  const [fixedExpiry] = await Promise.all([
+    page.waitForResponse(r => r.url().endsWith('/predictions') && r.request().method()==='POST'),
+    up.click(),
+  ])
+  assert.equal(fixedExpiry.status(),201)
+  assert.equal(Date.parse((await fixedExpiry.json()).expiresAt), fixedExpiry.request().postDataJSON().expiry*1000)
   await page.getByRole('switch', { name: 'Order', exact: true }).check()
   const target = page.getByLabel('Opening price')
   await target.fill('999999')

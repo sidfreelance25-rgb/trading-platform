@@ -17,6 +17,7 @@ import './workspace.css'
 import './theme.css'
 import './navigator.css'
 import './mobile.css'
+import { MobileExpiry } from './MobileExpiry'
 import { HomePanel, TradesPanel, FundedPanel, HelpPanel, type QueuedOrder } from './NavigatorPanels'
 import { MarketPicker } from './MarketPicker'
 const sections = [['Home',LayoutGrid],['Trades',ArrowUpDown],['Funded',Flame],['Market',ShoppingBag],['Help',CircleHelp]] as const
@@ -88,6 +89,7 @@ function App() {
   },[drawer])
   function accountPage(section:'wallet'|'security') {setDrawer(null);setTab(section)}
   const [duration, setDuration] = useState(minDuration)
+  const [expiry,setExpiry] = useState<number|null>(null)
   const [stake, setStake] = useState('25')
   const [orderMode, setOrderMode] = useState<'instant'|'price'|'time'>('instant')
   const [priceDraft, setPriceDraft] = useState<{ pair: string; value: string }>()
@@ -235,7 +237,13 @@ function App() {
       location.assign('/register')
       return
     }
-    const input = { instrument: market.id, direction, duration, stake: minor, ...(orderMode === "instant" ? {} : {mode:orderMode,target:orderTarget}) }
+    const absoluteExpiry = !desktop && orderMode === 'instant' ? expiry : null
+    if (absoluteExpiry && absoluteExpiry - Math.floor((Date.now()+offset.current)/1000) < 5) {
+      setMessage({text:'Choose a later expiry time.',error:true})
+      return
+    }
+    const input = { instrument: market.id, direction, duration: desktop ? Math.min(duration,maxDuration) : duration,
+      ...(absoluteExpiry ? {expiry:absoluteExpiry} : {}), stake: minor, ...(orderMode === "instant" ? {} : {mode:orderMode,target:orderTarget}) }
     const payload = JSON.stringify(input)
     if (pending.current?.payload !== payload || pending.current.email !== account.email) {
       pending.current = { payload, key: requestId(), email: account.email }
@@ -388,25 +396,26 @@ function App() {
             <div className="ticket-control">
               <button onClick={() => setStake(String(Math.min(1000, Math.max(1, (Number(stake) || 0) - 5))))} aria-label="Decrease amount">−</button>
               <div className="ticket-value">
-                <label htmlFor="amount">Amount <span>Virtual units</span></label>
+                <label htmlFor="amount">{desktop ? 'Amount' : 'Investment'} <span>Virtual units</span></label>
                 <input id="amount" type="text" inputMode="decimal" value={stake} maxLength={8} onChange={event => setStake(event.target.value)} />
               </div>
               <button onClick={() => setStake(String(Math.min(1000, Math.max(1, (Number(stake) || 0) + 5))))} aria-label="Increase amount">+</button>
             </div>
-            <div className="ticket-control">
-              <button type="button" disabled={duration === minDuration} onClick={() => setDuration(value => Math.max(minDuration, value - 1))}
+            {!desktop ? <MobileExpiry duration={duration} expiry={expiry} now={()=>Date.now()+offset.current} pending={orderMode!=='instant'}
+              onSelect={(seconds,end)=>{setDuration(seconds);setExpiry(end)}}/> : <div className="ticket-control">
+              <button type="button" disabled={duration === minDuration} onClick={() => setDuration(value => Math.max(minDuration, Math.min(value,maxDuration) - 1))}
                 aria-label="Decrease duration">−</button>
               <div className="ticket-value">
                 <label htmlFor="duration">Duration <span>Seconds</span></label>
-                <input id="duration" value={duration} readOnly />
+                <input id="duration" value={Math.min(duration,maxDuration)} readOnly />
               </div>
-              <button type="button" disabled={duration === maxDuration} onClick={() => setDuration(value => Math.min(maxDuration, value + 1))}
+              <button type="button" disabled={duration >= maxDuration} onClick={() => setDuration(value => Math.min(maxDuration, value + 1))}
                 aria-label="Increase duration">+</button>
-            </div>
+            </div>}
             {account && minor > account.balance && <small className="negative" role="alert">Amount exceeds your wallet balance of {units(account.balance)}.</small>}
             <div className="ticket-options">
-              <label title="Risk-free trades are unavailable">Risk-free <input type="checkbox" role="switch" disabled /></label>
-              <label>Order <input type="checkbox" role="switch" checked={orderMode!=='instant'} onChange={e=>{setOrderMode(e.target.checked ? 'price' : 'instant'); setPriceDraft(undefined); setTimeDraft('')}} /></label>
+              {desktop && <label title="Risk-free trades are unavailable">Risk-free <input type="checkbox" role="switch" disabled /></label>}
+              <label>Order <input type="checkbox" role="switch" checked={orderMode!=='instant'} onChange={e=>{setExpiry(null);setOrderMode(e.target.checked ? 'price' : 'instant'); setPriceDraft(undefined); setTimeDraft('')}} /></label>
               {orderMode !== 'instant' && <div className="trigger-editor">
                 <div role="group" aria-label="Order trigger" className="trigger-tabs" data-mode={orderMode}>
                   <button type="button" aria-pressed={orderMode === 'price'} onClick={() => selectMode('price')}>By price</button>
@@ -428,7 +437,7 @@ function App() {
               <button className="direction up" disabled={!canSubmit} onClick={() => void place('UP')}><ArrowUpRight size={20} /> {desktop ? 'Order: Up' : 'Up'}</button>
               <button className="direction down" disabled={!canSubmit} onClick={() => void place('DOWN')}><ArrowDownRight size={20} /> {desktop ? 'Order: Down' : 'Down'}</button>
             </div>
-            <div className="ticket-estimate"><div className="quote"><span>Potential profit</span><strong className="positive">+{units(possibleProfit)}</strong></div>
+            <div className="ticket-estimate"><div className="quote"><span>{desktop ? 'Potential profit' : 'Payout'}</span><strong className="positive">{desktop ? '+' + units(possibleProfit) : units(validStake && market ? minor + possibleProfit : 0)}</strong></div>
             <div className="quote fee"><span>Payout rate</span><span>{market ? (market.payoutBps / 100) + '%' : '—'}</span></div></div>
             {account && <RecentTrades predictions={predictions} onViewAll={() => {
               if (desktop) {showDrawer('Trades');setTradeSection('History')}
@@ -454,7 +463,7 @@ function App() {
           {tab === 'info' ? <div className="pair-detail"><h3>{market?.name || 'Loading market…'}</h3>
             <p>Synthetic OTC prices update every second. Up predicts a higher expiry price and Down predicts a lower one.</p>
             <p>Payout rate · {market ? market.payoutBps / 100 + '%' : '—'}</p>
-            <p>Available expiries · {minDuration}–{maxDuration} seconds</p>
+            <p>Available expiries · {minDuration}–{desktop ? maxDuration : 14400} seconds</p>
           </div> : !account ? <div className="empty-state"><Activity size={23} /><p>Sign in to view your demo account activity.</p></div> :
             tab === 'positions' ? <>{orders.length>0 && <section><h3>Conditional orders</h3>{orders.map(order=><p key={order.id}>#{order.id} · {order.instrument} · {order.mode==='time'?new Date(order.target*1000).toLocaleString():price(order.target,order.instrument)} · {order.status} {order.reason} {order.tradeId && '· Trade #'+order.tradeId} {order.status==='Pending' && <button className="secondary-button" onClick={async()=>{try{await api('/orders/'+order.id,{method:'DELETE'});refreshOrders(v=>v+1)}catch(e){setAccountError(errorText(e))}}}>Cancel order</button>}</p>)}</section>}<Positions predictions={predictions} offset={offset} /></> :
             tab === 'wallet' ? <>

@@ -144,3 +144,28 @@
   .trade-screen .chart-canvas { overflow: hidden; touch-action: none; }
   .trade-screen .live-price-guide span { left: auto; right: 0; }
 }
+
+@media (max-width:700px) {
+  .expiry-trigger { grid-area: 2 / 1; display: grid; align-content: center; text-align: left; padding: 4px 12px; }
+  .expiry-trigger, .trade-screen .trade-panel .ticket-control { height: 49px; border: 1px solid var(--line); border-radius: 9px; background: var(--control-bg); color: inherit; }
+  .expiry-trigger small { color: var(--contrast-secondary); }
+  .trade-screen .trade-panel .ticket-control { grid-area: 2 / 2; }
+  .trade-screen .ticket-options { grid-row: 1; grid-template-columns: 1fr; }
+  .trade-screen .ticket-options > label { justify-self: end; gap: 6px; min-height: 26px; padding: 0 4px; }
+  .trade-screen .mobile-ticket-history { grid-row: 3; }
+  .trade-screen .ticket-estimate { grid-row: 3; align-self: center; }
+  .trade-screen .trade-directions { grid-row: 4; }
+  .trade-screen .ticket-estimate .fee { display: none; }
+  .expiry-options { position: fixed; inset: auto; margin: 0; width: min(280px, 94vw); padding: 9px;
+    overflow: auto; background: var(--surface-canvas); color: var(--contrast-primary); border: 1px solid var(--line); border-radius: 12px; }
+  .expiry-options:popover-open, .expiry-options form { display: grid; gap: 7px; }
+  .expiry-modes, .expiry-presets { display: grid; gap: 4px; grid-template-columns: repeat(2,1fr); }
+  .expiry-presets { grid-template-columns: repeat(3,1fr); }
+  .expiry-options button, .expiry-options input { min-height: 36px; border: 0; border-radius: 6px; padding: 5px; color: inherit; background: var(--control-bg); }
+  .expiry-options button[aria-pressed=true] { background: var(--control-bg-active); color: var(--accent-text); }
+}
+@media (max-width:700px) {
+  .trade-screen .mobile-ticket-history { grid-area: 1 / 1; justify-self: start; align-self: start; min-height: 28px; z-index: 1; }
+  .trade-screen .ticket-estimate { justify-self: stretch; }
+  .trade-screen .ticket-estimate .quote { display: flex; justify-content: space-between; }
+}

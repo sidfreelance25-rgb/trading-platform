@@ -29,7 +29,10 @@ type prediction struct {
 
 const predictionFields = `id,instrument,direction,stake,duration,payout_bps,entry,entry_second,expires_at,outcome,exit,exit_second,credit`
 
+const maxTradeDuration = 14400
+
 type predictionInput struct {
+	Expiry     int64  `json:"expiry,omitempty"`
 	Instrument string `json:"instrument"`
 	Direction  string `json:"direction"`
 	Stake      int64  `json:"stake"`
@@ -71,8 +74,8 @@ func (s *Service) placePrediction(w http.ResponseWriter, r *http.Request) error 
 	var key pgtype.UUID
 	keyErr := key.Scan(input.RequestKey)
 	if !exists || keyErr != nil || !key.Valid || (input.Direction != "UP" && input.Direction != "DOWN") ||
-		input.Stake < 100 || input.Stake > 100_000 || input.Duration < 5 || input.Duration > 60 {
-		return problem(400, "Select a market, direction, a duration from 5 to 60 seconds, and an amount between 1 and 1,000 units.")
+		input.Stake < 100 || input.Stake > 100_000 || input.Duration < 5 || input.Duration > maxTradeDuration {
+		return problem(400, "Select a market, direction, a duration from 5 seconds to 4 hours, and an amount between 1 and 1,000 units.")
 	}
 
 	ctx := r.Context()
@@ -97,7 +100,7 @@ func (s *Service) placePrediction(w http.ResponseWriter, r *http.Request) error 
 	}
 	prior, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[prediction])
 	if err == nil {
-		if prior.Instrument != input.Instrument || prior.Direction != input.Direction || prior.Stake != input.Stake || prior.Duration != input.Duration {
+		if prior.Instrument != input.Instrument || prior.Direction != input.Direction || prior.Stake != input.Stake || (input.Expiry == 0 && prior.Duration != input.Duration) || (input.Expiry != 0 && prior.ExpiresAt.Unix() != input.Expiry) {
 			return problem(409, "That request key belongs to a different prediction.")
 		}
 		writeJSON(w, 200, prior)
@@ -142,11 +145,19 @@ func (s *Service) openTrade(ctx context.Context, tx pgx.Tx, accountID, balance i
 		return prediction{}, problem(409, "Wait for an open prediction to settle.")
 	}
 	at := s.now().UTC()
+	expires := at.Add(time.Duration(input.Duration) * time.Second)
+	if input.Expiry != 0 {
+		if input.Expiry < at.Unix()+5 || input.Expiry > at.Unix()+maxTradeDuration {
+			return prediction{}, problem(400, "Choose an expiry between 5 seconds and 4 hours from now.")
+		}
+		expires = time.Unix(input.Expiry, 0).UTC()
+		input.Duration = int(input.Expiry - at.Unix())
+	}
 	rows, err := tx.Query(ctx, `INSERT INTO simulator.predictions
 		(account_id,request_key,instrument,direction,stake,duration,payout_bps,entry,entry_second,expires_at)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING `+predictionFields,
 		accountID, key, i.ID, input.Direction, input.Stake, input.Duration, payout, i.price(at.Unix()), at.Unix(),
-		at.Add(time.Duration(input.Duration)*time.Second))
+		expires)
 	if err != nil {
 		return prediction{}, err
 	}

@@ -111,6 +111,7 @@ export function canvas(
     return true
   }
   function wheel(event: WheelEvent) {
+    if (mobile) return
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? host.clientHeight : 1
     const pixels = Math.max(-120, Math.min(120, event.deltaY * unit))
     if (pixels && zoomAt(event.clientX, event.clientY, Math.exp(pixels * 0.00045))) {
@@ -230,6 +231,8 @@ export function canvas(
       dataZoom: [{
         type: 'inside',
         xAxisIndex: panes.map((_, n) => n),
+        zoomOnMouseWheel: !mobile,
+        moveOnMouseWheel: false,
         filterMode: 'weakFilter'
       }],
       series: keys.map((key) => {

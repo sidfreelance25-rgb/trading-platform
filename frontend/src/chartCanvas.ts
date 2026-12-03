@@ -55,7 +55,10 @@ export function canvas(
   const priceTag = document.createElement('span')
   priceGuide.className = 'live-price-guide'
   priceGuide.hidden = true
-  priceGuide.append(priceTag)
+  const candleTimer = document.createElement('time')
+  candleTimer.className = 'candle-countdown'
+  candleTimer.setAttribute('aria-label', 'Time remaining in candle')
+  priceGuide.append(priceTag, candleTimer)
   host.append(priceGuide)
   priceGuide.style.left = plotLeft + 'px'
   priceGuide.style.right = plotRight + 'px'
@@ -70,6 +73,13 @@ export function canvas(
       if (priceGuide.style.top !== top) priceGuide.style.top = top
       const label = bar.c.toFixed(precision)
       if (priceTag.textContent !== label) priceTag.textContent = label
+      if (mobile) {
+        updateCandleTimer()
+        const candleX = chart.convertToPixel({ xAxisIndex: 0 }, bar.t) as number
+        const available = priceGuide.clientWidth - priceTag.offsetWidth
+        const half = candleTimer.offsetWidth / 2 + 2
+        candleTimer.style.left = Math.max(half, Math.min(available - half, (candleX - plotLeft + available) / 2)) + 'px'
+      }
     }
   })
   let style: Style = 'Candlestick',
@@ -86,6 +96,37 @@ export function canvas(
     span = data.seconds * 1000 * (mobile ? 36 : 92),
     previous: number | undefined
   let clockOffset = 0
+  function updateCandleTimer() {
+    const bar = data.bars.at(-1)
+    if (!mobile || !bar) return
+    const seconds = Math.max(0, Math.min(data.seconds, Math.ceil((bar.t + data.seconds * 1000 - Date.now() - clockOffset) / 1000)))
+    const text = [Math.floor(seconds / 60), seconds % 60].map(value => String(value).padStart(2, '0')).join(':')
+    if (candleTimer.textContent !== text) candleTimer.textContent = text
+  }
+  const candleClock = window.setInterval(updateCandleTimer, 200)
+  const resultQueue: Prediction[] = []
+  let resultTimeout = 0
+  let resultCard: HTMLDivElement | undefined
+  function showNextResult() {
+    resultCard?.remove()
+    resultTimeout = 0
+    const trade = resultQueue.shift()
+    if (!trade || trade.exit === null) return
+    const net = (trade.credit - trade.stake) / 100
+    const [x,y] = chart.convertToPixel({gridIndex: 0}, [Date.parse(trade.expiresAt), trade.exit / 100000]) as Point
+    resultCard = document.createElement('div')
+    resultCard.className = 'mobile-trade-result'
+    resultCard.dataset.outcome = trade.outcome
+    resultCard.setAttribute('role', 'status')
+    resultCard.setAttribute('aria-label', 'Trade #' + trade.id + ' result')
+    const amount = document.createElement('strong')
+    amount.textContent = (net > 0 ? '+' : '') + net.toFixed(2)
+    resultCard.append('Result (P/L)', amount)
+    host.append(resultCard)
+    resultCard.style.left = Math.max(4, Math.min(x - resultCard.offsetWidth - 6, host.clientWidth - resultCard.offsetWidth - 4)) + 'px'
+    resultCard.style.top = Math.max(4, Math.min(y - resultCard.offsetHeight / 2, host.clientHeight - resultCard.offsetHeight - 4)) + 'px'
+    resultTimeout = window.setTimeout(showNextResult, 2500)
+  }
   let countdown = 0
   let audio: AudioContext | undefined
   const drawn = new Map<string, string>()
@@ -444,7 +485,8 @@ export function canvas(
     publish(start, end)
     const config = structural ? layout() : undefined
     const active = trades.filter((t) => t.outcome === 'OPEN')
-    const marks = active.map((t) => {
+    const desktopTrades = mobile ? [] : active
+    const marks = desktopTrades.map((t) => {
       const delta = (bar.c - t.entry / 100000) * (t.direction === 'UP' ? 1 : -1)
       const pnl = delta === 0 ? 0 : delta > 0 ? (t.stake * t.payoutBps) / 10000 : -t.stake
       return {
@@ -489,11 +531,11 @@ export function canvas(
                   label: { position: 'insideEndTop' },
                   data: [
                     ...alarms.map((yAxis) => ({ yAxis, name: 'Alarm', label: { formatter: 'Alarm' } })),
-                    ...active.map((t) => ({
+                    ...desktopTrades.map((t) => ({
                       yAxis: t.entry / 100000,
                       label: { formatter: 'Entry #' + t.id }
                     })),
-                    ...active.map((t) => ({
+                    ...desktopTrades.map((t) => ({
                       xAxis: Date.parse(t.expiresAt),
                       lineStyle: { type: 'solid' },
                       label: { show: false }
@@ -510,6 +552,21 @@ export function canvas(
       {
         ...config,
         series: [...series, {
+          id: 'trade-segments',
+          ...(structural ? {
+            type: 'custom', z: 4, silent: true, clip: true, tooltip: { show: false },
+            encode: { x: [0, 1], y: 2 },
+            renderItem: (_params: unknown, api: {value: (dimension: number) => number; coord: (point: number[]) => number[]}) => {
+              const price = api.value(2)
+              const [x1, y] = api.coord([api.value(0), price])
+              const [x2] = api.coord([api.value(1), price])
+              return { type: 'line', shape: { x1, x2, y1: y, y2: y },
+                style: { stroke: api.value(3) ? up : down, lineWidth: 2 } }
+            }
+          } : {}),
+          data: mobile ? active.map(t => [t.entryAt ? Date.parse(t.entryAt) : t.entrySecond * 1000,
+            Date.parse(t.expiresAt), t.entry / 100000, Number(t.direction === 'UP')]) : []
+        }, {
           id: 'candle-guide',
           ...(structural ? {
             type: 'custom', z: 1, silent: true, clip: true, tooltip: { show: false },
@@ -633,6 +690,11 @@ export function canvas(
     },
     result(t: Prediction) {
       if (t.exit === null || !t.exitSecond || !chart.getOption()) return
+      if (mobile) {
+        resultQueue.push(t)
+        if (!resultTimeout) showNextResult()
+        return
+      }
       const [x, y] = chart.convertToPixel({ gridIndex: 0 }, [Date.parse(t.expiresAt), t.exit / 100000]) as Point
       const node = document.createElement('div'),
         net = (t.credit - t.stake) / 100
@@ -648,6 +710,9 @@ export function canvas(
       host.append(node)
     },
     dispose() {
+      window.clearInterval(candleClock)
+      window.clearTimeout(resultTimeout)
+      resultCard?.remove()
       window.clearInterval(countdown)
       gestures.abort()
       cancelAnimationFrame(pinchFrame)

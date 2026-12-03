@@ -23,6 +23,7 @@ type Service struct {
 	secure           bool
 	wsSlots          chan struct{}
 	metrics          metrics
+	settlementWake   chan struct{}
 	authSlots        chan struct{}
 	authMu           sync.Mutex
 	authWindow       time.Time
@@ -31,7 +32,7 @@ type Service struct {
 }
 
 func New(db *pgxpool.Pool, secure bool) *Service {
-	return &Service{db: db, now: time.Now, secure: secure, authSlots: make(chan struct{}, 4), wsSlots: make(chan struct{}, 512)}
+	return &Service{db: db, now: time.Now, settlementWake: make(chan struct{}, 1), secure: secure, authSlots: make(chan struct{}, 4), wsSlots: make(chan struct{}, 512)}
 }
 
 // LoadOTCCalibration must run before the market feed or routes start.

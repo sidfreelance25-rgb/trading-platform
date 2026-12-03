@@ -12,22 +12,24 @@ import (
 )
 
 type prediction struct {
-	ID          int64     `json:"id"`
-	Instrument  string    `json:"instrument"`
-	Direction   string    `json:"direction"`
-	Stake       int64     `json:"stake"`
-	Duration    int       `json:"duration"`
-	PayoutBPS   int       `json:"payoutBps"`
-	Entry       int64     `json:"entry"`
-	EntrySecond int64     `json:"entrySecond"`
-	ExpiresAt   time.Time `json:"expiresAt"`
-	Outcome     string    `json:"outcome"`
-	Exit        *int64    `json:"exit"`
-	ExitSecond  *int64    `json:"exitSecond"`
-	Credit      int64     `json:"credit"`
+	ID          int64      `json:"id"`
+	Instrument  string     `json:"instrument"`
+	Direction   string     `json:"direction"`
+	Stake       int64      `json:"stake"`
+	Duration    int        `json:"duration"`
+	PayoutBPS   int        `json:"payoutBps"`
+	Entry       int64      `json:"entry"`
+	EntrySecond int64      `json:"entrySecond"`
+	EntryAt     time.Time  `json:"entryAt"`
+	SettledAt   *time.Time `json:"settledAt"`
+	ExpiresAt   time.Time  `json:"expiresAt"`
+	Outcome     string     `json:"outcome"`
+	Exit        *int64     `json:"exit"`
+	ExitSecond  *int64     `json:"exitSecond"`
+	Credit      int64      `json:"credit"`
 }
 
-const predictionFields = `id,instrument,direction,stake,duration,payout_bps,entry,entry_second,expires_at,outcome,exit,exit_second,credit`
+const predictionFields = `id,instrument,direction,stake,duration,payout_bps,entry,entry_second,COALESCE(entry_at,expires_at-duration*interval '1 second'),settled_at,expires_at,outcome,exit,exit_second,credit`
 
 const maxTradeDuration = 14400
 
@@ -109,19 +111,20 @@ func (s *Service) placePrediction(w http.ResponseWriter, r *http.Request) error 
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	created, err := s.openTrade(ctx, tx, user.ID, balance, input, i, key)
+	created, err := s.openTrade(ctx, tx, user.ID, balance, input, i, key, time.Time{})
 	if err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
+	s.wakeSettlement()
 	s.metrics.accepted.Add(1)
 	writeJSON(w, 201, created)
 	return nil
 }
 
-func (s *Service) openTrade(ctx context.Context, tx pgx.Tx, accountID, balance int64, input predictionInput, i instrument, key pgtype.UUID) (prediction, error) {
+func (s *Service) openTrade(ctx context.Context, tx pgx.Tx, accountID, balance int64, input predictionInput, i instrument, key pgtype.UUID, at time.Time) (prediction, error) {
 	if !i.isOTC() {
 		return prediction{}, problem(409, "This market is retired. Select an OTC market.")
 	}
@@ -144,20 +147,24 @@ func (s *Service) openTrade(ctx context.Context, tx pgx.Tx, accountID, balance i
 	if openCount >= 20 {
 		return prediction{}, problem(409, "Wait for an open prediction to settle.")
 	}
-	at := s.now().UTC()
+	if at.IsZero() {
+		at = s.now()
+	}
+	at = at.UTC().Truncate(time.Microsecond)
 	expires := at.Add(time.Duration(input.Duration) * time.Second)
 	if input.Expiry != 0 {
-		if input.Expiry < at.Unix()+5 || input.Expiry > at.Unix()+maxTradeDuration {
+		expires = time.Unix(input.Expiry, 0).UTC()
+		remaining := expires.Sub(at)
+		if remaining < 5*time.Second || remaining > maxTradeDuration*time.Second {
 			return prediction{}, problem(400, "Choose an expiry between 5 seconds and 4 hours from now.")
 		}
-		expires = time.Unix(input.Expiry, 0).UTC()
-		input.Duration = int(input.Expiry - at.Unix())
+		input.Duration = int((remaining + time.Second - time.Microsecond) / time.Second)
 	}
 	rows, err := tx.Query(ctx, `INSERT INTO simulator.predictions
-		(account_id,request_key,instrument,direction,stake,duration,payout_bps,entry,entry_second,expires_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING `+predictionFields,
+		(account_id,request_key,instrument,direction,stake,duration,payout_bps,entry,entry_second,expires_at,entry_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING `+predictionFields,
 		accountID, key, i.ID, input.Direction, input.Stake, input.Duration, payout, i.price(at.Unix()), at.Unix(),
-		expires)
+		expires, at)
 	if err != nil {
 		return prediction{}, err
 	}
@@ -193,19 +200,35 @@ func result(p prediction, exit int64) (string, int64) {
 	return "LOSS", 0
 }
 
+func (s *Service) wakeSettlement() {
+	select {
+	case s.settlementWake <- struct{}{}:
+	default:
+	}
+}
+
 func (s *Service) RunSettlement(ctx context.Context) {
-	ticker := time.NewTicker(500 * time.Millisecond)
-	defer ticker.Stop()
-	for {
-		if err := s.settleDue(ctx); err != nil && ctx.Err() == nil {
+	for ctx.Err() == nil {
+		delay := 500 * time.Millisecond
+		err := s.settleDue(ctx)
+		if err == nil {
+			var next *time.Time
+			err = s.db.QueryRow(ctx, `SELECT min(expires_at) FROM simulator.predictions WHERE outcome='OPEN'`).Scan(&next)
+			if err == nil && next != nil {
+				delay = max(20*time.Millisecond, min(delay, next.Sub(s.now())))
+			}
+		}
+		if err != nil && ctx.Err() == nil {
 			s.metrics.settlementErrors.Add(1)
 			log.Printf("settlement: %T: %v", err, err)
 		}
+		timer := time.NewTimer(delay)
 		select {
 		case <-ctx.Done():
-			return
-		case <-ticker.C:
+		case <-s.settlementWake:
+		case <-timer.C:
 		}
+		timer.Stop()
 	}
 }
 
@@ -239,6 +262,15 @@ func (s *Service) settleOne(ctx context.Context, id int64) error {
 	err = tx.QueryRow(ctx, `SELECT account_id,instrument,direction,stake,payout_bps,entry,expires_at
 		FROM simulator.predictions WHERE id=$1 AND outcome='OPEN' AND expires_at<=$2 FOR UPDATE SKIP LOCKED`, id, s.now()).
 		Scan(&accountID, &p.Instrument, &p.Direction, &p.Stake, &p.PayoutBPS, &p.Entry, &p.ExpiresAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	// A busy wallet should not hold up settlement for other accounts.
+	var lockedID int64
+	err = tx.QueryRow(ctx, "SELECT id FROM simulator.accounts WHERE id=$1 FOR UPDATE SKIP LOCKED", accountID).Scan(&lockedID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}

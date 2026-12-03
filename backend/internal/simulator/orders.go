@@ -117,12 +117,10 @@ func (s *Service) cancelOrder(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 func (s *Service) RunOrders(ctx context.Context) {
-	tick := time.NewTicker(time.Second)
-	defer tick.Stop()
 	for ctx.Err() == nil {
-		now := s.now().Unix()
+		second := s.now().Truncate(time.Second)
 		for ctx.Err() == nil {
-			e := s.checkOrder(ctx, now)
+			e := s.checkOrder(ctx, second.Unix())
 			if errors.Is(e, pgx.ErrNoRows) {
 				break
 			}
@@ -131,11 +129,12 @@ func (s *Service) RunOrders(ctx context.Context) {
 				break
 			}
 		}
+		timer := time.NewTimer(second.Add(time.Second).Sub(s.now()))
 		select {
 		case <-ctx.Done():
-			return
-		case <-tick.C:
+		case <-timer.C:
 		}
+		timer.Stop()
 	}
 }
 func (s *Service) checkOrder(ctx context.Context, now int64) error {
@@ -153,13 +152,19 @@ func (s *Service) checkOrder(ctx context.Context, now int64) error {
 		return e
 	}
 	i, _ := s.findInstrument(in.Instrument)
-	hit := in.Mode == "time"
-	end := min(now, last+3600)
-	for sec := last + 1; !hit && sec <= end; sec++ {
-		p := i.price(sec)
-		hit = (rising && p >= in.Target) || (!rising && p <= in.Target)
+	var entrySecond int64
+	if in.Mode == "time" {
+		entrySecond = in.Target
 	}
-	if !hit {
+	end := min(now, last+3600)
+	for sec := last + 1; entrySecond == 0 && sec <= end; sec++ {
+		p := i.price(sec)
+		if (rising && p >= in.Target) || (!rising && p <= in.Target) {
+			entrySecond = sec
+		}
+	}
+	var opened bool
+	if entrySecond == 0 {
 		_, e = tx.Exec(ctx, "UPDATE simulator.pending_orders SET checked_second=$2 WHERE id=$1", id, end)
 	} else {
 		var balance int64
@@ -171,17 +176,21 @@ func (s *Service) checkOrder(ctx context.Context, now int64) error {
 		if blocked {
 			e = problem(403, "Account restricted.")
 		} else {
-			trade, e = s.openTrade(ctx, tx, uid, balance, in.predictionInput, i, key)
+			trade, e = s.openTrade(ctx, tx, uid, balance, in.predictionInput, i, key, time.Unix(entrySecond, 0))
 		}
 		var failure httpError
 		if errors.As(e, &failure) {
 			_, e = tx.Exec(ctx, "UPDATE simulator.pending_orders SET status='Rejected',reason=$2 WHERE id=$1", id, failure.message)
 		} else if e == nil {
+			opened = true
 			_, e = tx.Exec(ctx, "UPDATE simulator.pending_orders SET status='Triggered',trade_id=$2 WHERE id=$1", id, trade.ID)
 		}
 	}
 	if e != nil {
 		return e
 	}
-	return tx.Commit(ctx)
+	if e = tx.Commit(ctx); e == nil && opened {
+		s.wakeSettlement()
+	}
+	return e
 }

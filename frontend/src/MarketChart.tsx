@@ -124,8 +124,9 @@ export function MarketChart({
       if (tick.seq <= seq) return
       seq = tick.seq
       data.tick(tick)
-      plot.update(tick.price, tick.ts)
-      onClock(tick.ts - Date.now())
+      const offset = (tick.sentAt ?? tick.ts) - Date.now()
+      plot.update(tick.price, tick.ts, offset)
+      onClock(offset)
       onQuote(instrument.id, tick.price * 1e5)
       onStatus(true)
       setStatus('Live')
@@ -192,6 +193,7 @@ export function MarketChart({
               : {
                   seq: m.sequence,
                   ts: m.serverTime,
+                  sentAt: m.sentAt,
                   price: m.price / 1e5,
                   candle: fromServer(m.candle, m.sequence - m.candle.time * 5 + 1)
                 }

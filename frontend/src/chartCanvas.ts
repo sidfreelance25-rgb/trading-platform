@@ -83,6 +83,7 @@ export function canvas(
     span = data.seconds * 1000 * (mobile ? 36 : 92),
     previous: number | undefined
   let clockOffset = 0
+  let countdown = 0
   let audio: AudioContext | undefined
   const drawn = new Map<string, string>()
   let liveEnd: number | undefined
@@ -427,7 +428,7 @@ export function canvas(
       const delta = (bar.c - t.entry / 100000) * (t.direction === 'UP' ? 1 : -1)
       const pnl = delta === 0 ? 0 : delta > 0 ? (t.stake * t.payoutBps) / 10000 : -t.stake
       return {
-        coord: [t.entrySecond * 1000, t.entry / 100000],
+        coord: [t.entryAt ? Date.parse(t.entryAt) : t.entrySecond * 1000, t.entry / 100000],
         value:
           Math.max(0, Math.ceil((Date.parse(t.expiresAt) - (Date.now() + clockOffset)) / 1000)) +
           's ' +
@@ -469,6 +470,11 @@ export function canvas(
                     ...active.map((t) => ({
                       yAxis: t.entry / 100000,
                       label: { formatter: 'Entry #' + t.id }
+                    })),
+                    ...active.map((t) => ({
+                      xAxis: Date.parse(t.expiresAt),
+                      lineStyle: { type: 'solid' },
+                      label: { show: false }
                     }))
                   ]
                 },
@@ -535,10 +541,10 @@ export function canvas(
   })
   resize.observe(host)
   return {
-    update(price: number, ts?: number) {
+    update(price: number, ts?: number, offset?: number) {
       if (ts !== undefined) {
         lastTickTime = ts
-        clockOffset = ts - Date.now()
+        clockOffset = offset ?? ts - Date.now()
       }
       if (previous !== undefined) {
         const old = previous
@@ -586,11 +592,13 @@ export function canvas(
     },
     trades(next: Prediction[]) {
       trades = next
+      window.clearInterval(countdown)
+      if (trades.some(t => t.outcome === 'OPEN')) countdown = window.setInterval(invalidate, 250)
       invalidate()
     },
     result(t: Prediction) {
       if (t.exit === null || !t.exitSecond || !chart.getOption()) return
-      const [x, y] = chart.convertToPixel({ gridIndex: 0 }, [t.exitSecond * 1000, t.exit / 100000]) as Point
+      const [x, y] = chart.convertToPixel({ gridIndex: 0 }, [Date.parse(t.expiresAt), t.exit / 100000]) as Point
       const node = document.createElement('div'),
         net = (t.credit - t.stake) / 100
       node.className = 'chart-result'
@@ -605,6 +613,7 @@ export function canvas(
       host.append(node)
     },
     dispose() {
+      window.clearInterval(countdown)
       gestures.abort()
       cancelAnimationFrame(pinchFrame)
       cancelAnimationFrame(frame)

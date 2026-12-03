@@ -8,7 +8,7 @@ export type Instrument = {
 export type Account = { email: string; role: string; balance: number; version: number }
 export type Prediction = {
   id: number; instrument: string; direction: 'UP' | 'DOWN'; stake: number; duration: number;
-  payoutBps: number; entry: number; entrySecond: number; expiresAt: string;
+  payoutBps: number; entry: number; entrySecond: number; entryAt?: string; settledAt?: string | null; expiresAt: string;
   outcome: 'OPEN' | 'WIN' | 'LOSS' | 'REFUND'; exit: number | null; exitSecond: number | null; credit: number;
 }
 export type LedgerEntry = { version: number; kind: string; delta: number; balance: number; at: string }
@@ -17,7 +17,7 @@ export type AuditEntry = {
   oldPayoutBps: number; newPayoutBps: number; at: string;
 }
 export type Candle = { time: number; open: number; high: number; low: number; close: number }
-export type MarketTick = { sequence: number; serverTime: number; price: number; candle: Candle }
+export type MarketTick = { sequence: number; serverTime: number; sentAt?: number; price: number; candle: Candle }
 
 export class APIError extends Error {
   constructor(message: string, readonly status: number) { super(message) }

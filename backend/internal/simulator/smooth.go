@@ -96,9 +96,10 @@ func (s *Service) smoothSocket(ctx context.Context, c *websocket.Conn, i instrum
 		msg := struct {
 			Sequence   int64     `json:"sequence"`
 			ServerTime int64     `json:"serverTime"`
+			SentAt     int64     `json:"sentAt"`
 			Price      float64   `json:"price"`
 			Candle     smoothBar `json:"candle"`
-		}{seq, seq * stepMs, p, bar}
+		}{seq, seq * stepMs, s.now().UnixMilli(), p, bar}
 		wc, cancel := context.WithTimeout(ctx, 3*time.Second)
 		err := wsjson.Write(wc, c, msg)
 		cancel()

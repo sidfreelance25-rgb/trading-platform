@@ -89,6 +89,7 @@ function App() {
   },[drawer])
   function accountPage(section:'wallet'|'security') {setDrawer(null);setTab(section)}
   const [duration, setDuration] = useState(minDuration)
+  const [expiryMode, setExpiryMode] = useState<'Timer' | 'Time'>('Timer')
   const [expiry,setExpiry] = useState<number|null>(null)
   const [stake, setStake] = useState('25')
   const [orderMode, setOrderMode] = useState<'instant'|'price'|'time'>('instant')
@@ -237,8 +238,9 @@ function App() {
       location.assign('/register')
       return
     }
-    const absoluteExpiry = !desktop && orderMode === 'instant' ? expiry : null
-    if (absoluteExpiry && absoluteExpiry - Math.floor((Date.now()+offset.current)/1000) < 5) {
+    const absoluteExpiry = !desktop && orderMode === 'instant' && expiryMode === 'Time' ? expiry : null
+    if (!desktop && orderMode === 'instant' && expiryMode === 'Time' &&
+      (!absoluteExpiry || absoluteExpiry * 1000 - (Date.now() + offset.current) < 5000)) {
       setMessage({text:'Choose a later expiry time.',error:true})
       return
     }
@@ -262,7 +264,8 @@ function App() {
         method: 'POST', body: JSON.stringify({ ...input, requestKey: pending.current.key }),
       })
       pending.current = undefined
-      setPredictions(previous => [created, ...previous.filter(item => item.id !== created.id)])
+      setPredictions(previous => previous.some(item => item.id === created.id && item.outcome !== 'OPEN')
+        ? previous : [created, ...previous.filter(item => item.id !== created.id)])
       setMessage({ text: `Prediction #${created.id} accepted at ${price(created.entry, created.instrument)}.` })
       setTab('trade')
     } catch (error) {
@@ -409,8 +412,8 @@ function App() {
               </div>
               <button onClick={() => setStake(String(Math.min(1000, Math.max(1, (Number(stake) || 0) + 5))))} aria-label="Increase amount">+</button>
             </div>
-            {!desktop ? <MobileExpiry duration={duration} expiry={expiry} now={()=>Date.now()+offset.current} pending={orderMode!=='instant'}
-              onSelect={(seconds,end)=>{setDuration(seconds);setExpiry(end)}}/> : <div className="ticket-control">
+            {!desktop ? <MobileExpiry duration={duration} expiry={expiry} mode={orderMode==='instant' ? expiryMode : 'Timer'} onMode={setExpiryMode} now={()=>Date.now()+offset.current} pending={orderMode!=='instant'}
+              onSelect={(seconds,end)=>{if (end === null) setDuration(seconds); else setExpiry(end)}}/> : <div className="ticket-control">
               <button type="button" disabled={duration === minDuration} onClick={() => setDuration(value => Math.max(minDuration, Math.min(value,maxDuration) - 1))}
                 aria-label="Decrease duration">−</button>
               <div className="ticket-value">
@@ -423,7 +426,7 @@ function App() {
             {account && minor > account.balance && <small className="negative" role="alert">Amount exceeds your wallet balance of {units(account.balance)}.</small>}
             <div className="ticket-options">
               {desktop && <label title="Risk-free trades are unavailable">Risk-free <input type="checkbox" role="switch" disabled /></label>}
-              <label>Order <input type="checkbox" role="switch" checked={orderMode!=='instant'} onChange={e=>{setExpiry(null);setOrderMode(e.target.checked ? 'price' : 'instant'); setPriceDraft(undefined); setTimeDraft('')}} /></label>
+              <label>Order <input type="checkbox" role="switch" checked={orderMode!=='instant'} onChange={e=>{setOrderMode(e.target.checked ? 'price' : 'instant'); setPriceDraft(undefined); setTimeDraft('')}} /></label>
               {orderMode !== 'instant' && <div className="trigger-editor">
                 <div role="group" aria-label="Order trigger" className="trigger-tabs" data-mode={orderMode}>
                   <button type="button" aria-pressed={orderMode === 'price'} onClick={() => selectMode('price')}>By price</button>

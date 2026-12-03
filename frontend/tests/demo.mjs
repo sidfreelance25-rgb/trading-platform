@@ -106,12 +106,15 @@ try {
   assert.equal(accepted.status(), 201)
   const trade = await accepted.json()
   assert.equal(trade.duration, 7)
-  assert.equal(Math.floor(Date.parse(trade.expiresAt) / 1000) - trade.entrySecond, 7)
+  assert.equal(Date.parse(trade.expiresAt) - Date.parse(trade.entryAt), 7000)
   await page.getByText(/Prediction #\d+ accepted/).waitFor()
   const recent = page.getByRole('region', { name: 'Recent trades' })
   await recent.getByText('Open', { exact: true }).waitFor()
   const chartResult = page.getByText('Trade #' + trade.id + ' result', { exact: false })
   await chartResult.waitFor({ state: 'attached', timeout: 20000 })
+  const settledTrade = await (await page.request.get(base + '/api/v1/predictions/' + trade.id)).json()
+  assert.equal(settledTrade.exitSecond, Math.floor(Date.parse(trade.expiresAt) / 1000))
+  assert.ok(Date.parse(settledTrade.settledAt) >= Date.parse(trade.expiresAt))
   await chartResult.waitFor({ state: 'detached', timeout: 6000 })
   await recent.getByText(/^(Won|Lost|Refunded)$/, { exact: true }).waitFor()
   await recent.getByRole('button', { name: 'View all' }).click()
@@ -452,8 +455,14 @@ try {
     down.click(),
   ])
   assert.equal(longTrade.status(),201)
-  assert.equal((await longTrade.json()).duration,900)
+  const longPrediction = await longTrade.json()
+  assert.equal(longPrediction.duration, 900)
+  assert.equal(Date.parse(longPrediction.expiresAt) - Date.parse(longPrediction.entryAt), 900000)
   await pickerButton.click()
+  await expiryDialog.getByRole('button', {name:'Time',exact:true}).click()
+  assert.match(await pickerButton.innerText(), /^Time\s/)
+  await expiryDialog.getByRole('button', {name:'Timer',exact:true}).click()
+  assert.match(await pickerButton.innerText(), /^Timer\s+15:00/)
   await expiryDialog.getByRole('button', {name:'Time',exact:true}).click()
   await expiryDialog.locator('.expiry-presets button').nth(3).click()
   const [fixedExpiry] = await Promise.all([
@@ -481,6 +490,42 @@ try {
   ])
   assert.ok(cancelled.ok())
   await page.getByText('No pending orders.').waitFor()
+  const opening = Math.floor(Date.now() / 1000) + 3
+  const scheduledInput = { mode: 'time', target: opening, duration: 5, instrument: 'GBPUSD-OTC',
+    stake: 100, direction: 'UP', requestKey: crypto.randomUUID() }
+  const scheduled = await page.request.post(base + '/api/v1/orders', { data: scheduledInput })
+  assert.equal(scheduled.status(), 201)
+  const { id: orderId } = await scheduled.json()
+  const retryOrder = await page.request.post(base + '/api/v1/orders', { data: scheduledInput })
+  assert.equal(retryOrder.status(), 200)
+  assert.equal((await retryOrder.json()).id, orderId)
+  async function poll(read, ready) {
+    for (let attempt = 0; attempt < 50; attempt++) {
+      const value = await read()
+      if (ready(value)) return value
+      await new Promise(resolve => setTimeout(resolve, 200))
+    }
+    assert.fail('Timed out waiting for trade state')
+  }
+  const triggered = await poll(async () => {
+    const orders = await (await page.request.get(base + '/api/v1/orders')).json()
+    return orders.find(order => order.id === orderId)
+  }, order => order?.status === 'Triggered')
+  const readTrade = async () => {
+    const response = await page.request.get(base + '/api/v1/predictions/' + triggered.tradeId)
+    assert.ok(response.ok(), await response.text())
+    return response.json()
+  }
+  const shortPrediction = await readTrade()
+  assert.equal(shortPrediction.outcome, 'OPEN')
+  assert.equal(Date.parse(shortPrediction.entryAt), opening * 1000)
+  assert.equal(Date.parse(shortPrediction.expiresAt), (opening + 5) * 1000)
+  await page.reload()
+  assert.equal((await readTrade()).expiresAt, shortPrediction.expiresAt)
+  const shortSettled = await poll(readTrade, trade => trade.outcome !== 'OPEN')
+  assert.equal(shortSettled.exitSecond, opening + 5)
+  const delay = Date.parse(shortSettled.settledAt) - Date.parse(shortSettled.expiresAt)
+  assert.ok(delay >= 0 && delay < 1000, 'Settlement delay: ' + delay + 'ms')
   console.log('Mobile workspace passed: desktop content parity, six tabs, sizing, pair selection, chart continuity, and pending orders.')
   assert.deepEqual(runtimeErrors, [])
   console.log('Browser flow passed: synthetic OTC chart, history, reconnect after a skipped quote, registration, prediction, settlement, ledger, login, and responsive layouts.')

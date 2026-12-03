@@ -16,21 +16,40 @@ import (
 )
 
 type Service struct {
-	marketCache    marketCache
-	db             *pgxpool.Pool
-	now            func() time.Time
-	secure         bool
-	wsSlots        chan struct{}
-	metrics        metrics
-	authSlots      chan struct{}
-	authMu         sync.Mutex
-	authWindow     time.Time
-	authCount      int
-	trustedProxies []netip.Prefix
+	marketCache      marketCache
+	calibrationStart int64
+	db               *pgxpool.Pool
+	now              func() time.Time
+	secure           bool
+	wsSlots          chan struct{}
+	metrics          metrics
+	authSlots        chan struct{}
+	authMu           sync.Mutex
+	authWindow       time.Time
+	authCount        int
+	trustedProxies   []netip.Prefix
 }
 
 func New(db *pgxpool.Pool, secure bool) *Service {
 	return &Service{db: db, now: time.Now, secure: secure, authSlots: make(chan struct{}, 4), wsSlots: make(chan struct{}, 512)}
+}
+
+// LoadOTCCalibration must run before the market feed or routes start.
+func (s *Service) LoadOTCCalibration(ctx context.Context) error {
+	// Choose the boundary once on first startup, so a delayed deploy or restart
+	// cannot reinterpret any minute archived by the previous model.
+	_, err := s.db.Exec(ctx, `INSERT INTO simulator.otc_calibration (version, start_second)
+		SELECT $1, CASE WHEN EXISTS (SELECT 1 FROM simulator.otc_fast_minutes)
+			OR EXISTS (SELECT 1 FROM simulator.predictions)
+			OR EXISTS (SELECT 1 FROM simulator.pending_orders)
+		THEN (extract(epoch FROM clock_timestamp())::bigint / 300 + 2) * 300
+		ELSE (extract(epoch FROM clock_timestamp())::bigint / 300) * 300 - $2::bigint
+		END ON CONFLICT (version) DO NOTHING`, otcCalibratedVersion, otcTransitionSeconds)
+	if err != nil {
+		return err
+	}
+	return s.db.QueryRow(ctx, "SELECT start_second FROM simulator.otc_calibration WHERE version=$1", otcCalibratedVersion).
+		Scan(&s.calibrationStart)
 }
 
 func (s *Service) Routes(r interface{ Handle(string, http.Handler) }) {

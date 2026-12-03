@@ -67,7 +67,7 @@ func (s *Service) placePrediction(w http.ResponseWriter, r *http.Request) error 
 	if err := readJSON(w, r, &input); err != nil {
 		return err
 	}
-	i, exists := findInstrument(input.Instrument)
+	i, exists := s.findInstrument(input.Instrument)
 	var key pgtype.UUID
 	keyErr := key.Scan(input.RequestKey)
 	if !exists || keyErr != nil || !key.Valid || (input.Direction != "UP" && input.Direction != "DOWN") ||
@@ -234,7 +234,7 @@ func (s *Service) settleOne(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
-	i, ok := findInstrument(p.Instrument)
+	i, ok := s.findInstrument(p.Instrument)
 	outcome, credit := "REFUND", p.Stake
 	var exit, second *int64
 	if ok {

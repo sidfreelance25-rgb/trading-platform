@@ -1,9 +1,12 @@
 package simulator
 
 const (
-	otcSource       = "synthetic_otc"
-	otcModelVersion = "otc-v1"
-	otcScale        = 10_000
+	otcSource                  = "synthetic_otc"
+	otcModelVersion            = "otc-v1"
+	otcScale                   = 10_000
+	otcCalibratedVersion       = "otc-v2"
+	otcTransitionSeconds int64 = 24 * 60 * 60
+	otcSwingBPS                = 100
 )
 
 // otc-v1 uses bounded integer arithmetic throughout. Each tick is a function
@@ -16,8 +19,26 @@ func (i instrument) otcPrice(second int64) int64 {
 	volatility := 425 + otcPath(seed^4, second, 110)*325/otcScale
 	variation := otcPath(seed^5, second, 9) + otcPath(seed^6, second, 4)/3 + otcSigned(otcDraw(seed^7, second))/8
 	offset := longDrift + shortDrift + regime + variation*volatility/otcScale + otcShock(seed^8, second)
-	price := i.Base + i.Swing*offset/otcScale
+	base, swing := i.otcRange(second)
+	price := base + swing*offset/otcScale
 	return (price + i.PriceStep/2) / i.PriceStep * i.PriceStep
+}
+
+// A smoothstep blend keeps the old curve before the boundary and removes any
+// step in price or trend at either end of the transition. The original seed is
+// retained so the noise and regime do not jump when the reference changes.
+func (i instrument) otcRange(second int64) (base, swing int64) {
+	if i.reference == 0 || second <= i.calibrationStart {
+		return i.Base, i.Swing
+	}
+	newSwing := i.reference * otcSwingBPS / otcScale
+	elapsed := min(second-i.calibrationStart, otcTransitionSeconds)
+	// Use millionths during the blend so fast ticks remain close to the old pace.
+	const weightScale = 1_000_000
+	t := elapsed * weightScale / otcTransitionSeconds
+	weight := t * t * (3*weightScale - 2*t) / (weightScale * weightScale)
+	return i.Base + (i.reference-i.Base)*weight/weightScale,
+		i.Swing + (newSwing-i.Swing)*weight/weightScale
 }
 
 func otcPath(seed uint64, second, spacing int64) int64 {

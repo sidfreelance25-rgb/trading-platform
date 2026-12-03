@@ -116,3 +116,52 @@ func TestLiveOTCCandleMatchesHistoryAcrossRolloverAndGap(t *testing.T) {
 		t.Fatalf("history status %d and sequence %d disagree with the live candle at %d", response.StatusCode, history.Sequence, update.Sequence)
 	}
 }
+
+func TestCalibratedRangesAndArchiveContinuity(t *testing.T) {
+	const start = int64(1796256000)
+	s := &Service{calibrationStart: start}
+	if len(otcReference) != len(OTCInstrumentIDs()) {
+		t.Fatal("reference snapshot must cover every OTC pair")
+	}
+	for _, old := range instruments {
+		if !old.isOTC() {
+			continue
+		}
+		t.Run(old.ID, func(t *testing.T) {
+			i := s.calibrated(old)
+			if i.reference <= 0 {
+				t.Fatal("missing reference")
+			}
+			if got, want := makeMinute(i, start-60), makeMinute(old, start-60); got != want {
+				t.Fatal("calibration changed historical prices")
+			}
+			if i.price(start) != old.price(start) {
+				t.Fatal("price jumped at the cutover")
+			}
+			base, swing := i.otcRange(start + otcTransitionSeconds/2)
+			if base != old.Base+(i.reference-old.Base)/2 || swing <= 0 {
+				t.Fatalf("unexpected midpoint range: %d ± %d", base, swing)
+			}
+			second := start + otcTransitionSeconds
+			base, swing = i.otcRange(second)
+			if base != i.reference || swing != base/100 {
+				t.Fatalf("unexpected final range: %d ± %d", base, swing)
+			}
+			for sec := second; sec < second+3600; sec++ {
+				p := i.price(sec)
+				if p%i.PriceStep != 0 || p < base-swing || p > base+swing {
+					t.Fatalf("settlement quote %d is outside the configured range or tick size", p)
+				}
+				path := i.secondPath(sec)
+				if path[0] != float64(p) {
+					t.Fatal("live tick and settlement quote differ at the same second")
+				}
+				for _, tick := range path {
+					if tick != float64(int64(tick)) || int64(tick)%i.PriceStep != 0 {
+						t.Fatalf("live quote %f is off tick", tick)
+					}
+				}
+			}
+		})
+	}
+}

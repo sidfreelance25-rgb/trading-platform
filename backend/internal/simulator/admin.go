@@ -24,10 +24,14 @@ func (i instrument) policy(enabled bool, payoutBPS int, second int64) policy {
 		category = "currencies"
 	}
 	previous := i.price(second - 86400)
+	version := i.ModelVersion
+	if i.reference > 0 && second >= i.calibrationStart {
+		version = otcCalibratedVersion
+	}
 	return policy{
 		Change24h:  100 * float64(i.price(second)-previous) / float64(previous),
 		Instrument: i.ID, Name: i.Name, Category: category, Enabled: enabled, PayoutBPS: payoutBPS,
-		Source: otcSource, ModelVersion: i.ModelVersion,
+		Source: otcSource, ModelVersion: version,
 	}
 }
 
@@ -46,7 +50,7 @@ func (s *Service) listInstruments(w http.ResponseWriter, r *http.Request) error 
 		if err := rows.Scan(&id, &enabled, &payoutBPS); err != nil {
 			return err
 		}
-		if i, ok := findInstrument(id); ok && i.isOTC() {
+		if i, ok := s.findInstrument(id); ok && i.isOTC() {
 			items = append(items, i.policy(enabled, payoutBPS, second))
 		}
 	}
@@ -70,7 +74,7 @@ func (s *Service) changePolicy(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	i, ok := findInstrument(r.PathValue("id"))
+	i, ok := s.findInstrument(r.PathValue("id"))
 	if !ok || !i.isOTC() {
 		return problem(404, "Unknown instrument.")
 	}

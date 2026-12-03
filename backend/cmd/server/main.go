@@ -48,6 +48,12 @@ func run() error {
 	if err := sim.ConfigureTrustedProxies(os.Getenv("TRUSTED_PROXY_CIDRS")); err != nil {
 		return err
 	}
+	calibrationCtx, cancelCalibration := context.WithTimeout(ctx, 10*time.Second)
+	calibrationErr := sim.LoadOTCCalibration(calibrationCtx)
+	cancelCalibration()
+	if calibrationErr != nil {
+		return errors.New("could not load OTC calibration; apply database migrations before starting")
+	}
 	otcIDs := simulator.OTCInstrumentIDs()
 	router := routes(func(ctx context.Context) error {
 		var ready bool

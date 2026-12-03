@@ -51,8 +51,12 @@ assert.equal((await request('/me', secondary)).status, 401)
 const historyPath = '/instruments/' + market + '/candles'
 const instruments = await request('/instruments')
 assert.equal(instruments.status, 200)
-assert.deepEqual(instruments.value.map(item => item.id).sort(), ['EURUSD-OTC', 'GBPUSD-OTC', 'USDJPY-OTC', 'AUDUSD-OTC', 'USDCAD-OTC', 'USDCHF-OTC', 'NZDUSD-OTC', 'EURJPY-OTC', 'EURGBP-OTC'].sort())
-assert.ok(instruments.value.every(item => item.source === 'synthetic_otc' && item.modelVersion === 'otc-v1'))
+assert.equal(instruments.value.length, 41)
+assert.equal(new Set(instruments.value.map(item => item.id)).size, 41)
+for (const id of ['EURUSD-OTC', 'USDJPY-OTC', 'USDINR-OTC', 'USDIDR-OTC']) {
+  assert.ok(instruments.value.some(item => item.id === id), 'missing market ' + id)
+}
+assert.ok(instruments.value.every(item => item.source === 'synthetic_otc' && ['otc-v1', 'otc-v2'].includes(item.modelVersion)))
 
 const candles = await request(historyPath + '?interval=15')
 assert.equal(candles.status, 200)

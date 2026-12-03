@@ -61,7 +61,7 @@ func (s *Service) RunMarketFeed(ctx context.Context) {
 					first = minute - (cacheMinutes-1)*60
 				}
 				for start := first; start <= minute; start += 60 {
-					ring[(start/60)%cacheMinutes] = makeMinute(i, start)
+					ring[(start/60)%cacheMinutes] = makeMinute(s.calibrated(i), start)
 				}
 			}
 			s.marketCache.Unlock()
@@ -81,7 +81,7 @@ func (s *Service) RunMarketFeed(ctx context.Context) {
 					if !i.isOTC() {
 						continue
 					}
-					block := makeMinute(i, start)
+					block := makeMinute(s.calibrated(i), start)
 					batch.Queue("INSERT INTO simulator.otc_fast_minutes(instrument,minute,prices,fine) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING", i.ID, start, block.prices[:], block.fine[:])
 				}
 			}

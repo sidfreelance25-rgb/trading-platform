@@ -25,7 +25,7 @@ func (s *Service) scheduleOrder(w http.ResponseWriter, r *http.Request) error {
 	if e = readJSON(w, r, &in); e != nil {
 		return e
 	}
-	i, ok := findInstrument(in.Instrument)
+	i, ok := s.findInstrument(in.Instrument)
 	var key pgtype.UUID
 	if !ok || !i.isOTC() || key.Scan(in.RequestKey) != nil || !key.Valid || in.Stake < 100 || in.Stake > 100000 || in.Duration < 5 || in.Duration > 60 || (in.Direction != "UP" && in.Direction != "DOWN") || (in.Mode != "time" && in.Mode != "price") || in.Target <= 0 {
 		return problem(400, "Invalid order details.")
@@ -152,7 +152,7 @@ func (s *Service) checkOrder(ctx context.Context, now int64) error {
 	if e != nil {
 		return e
 	}
-	i, _ := findInstrument(in.Instrument)
+	i, _ := s.findInstrument(in.Instrument)
 	hit := in.Mode == "time"
 	end := min(now, last+3600)
 	for sec := last + 1; !hit && sec <= end; sec++ {

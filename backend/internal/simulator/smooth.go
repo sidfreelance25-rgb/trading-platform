@@ -16,7 +16,8 @@ func (i instrument) secondPath(sec int64) [10]float64 {
 	var p [10]float64
 	start, end := float64(i.price(sec)), float64(i.price(sec+1))
 	seed := otcDraw(uint64(i.Base), sec)
-	sigma := float64(i.Swing) * (.002 + .001*float64(otcPath(uint64(i.Base), sec, 110))/float64(otcScale))
+	_, swing := i.otcRange(sec)
+	sigma := float64(swing) * (.002 + .001*float64(otcPath(uint64(i.Base), sec, 110))/float64(otcScale))
 	var noise [11]float64
 	for j := 1; j <= 10; j++ {
 		seed = mixPriceSeed(seed + 1)
@@ -28,6 +29,10 @@ func (i instrument) secondPath(sec int64) [10]float64 {
 	for j := range p {
 		f := float64(j) / 10
 		p[j] = start + (end-start)*f + noise[j] - f*noise[10]
+		if i.reference > 0 && sec >= i.calibrationStart {
+			step := float64(i.PriceStep)
+			p[j] = math.Round(p[j]/step) * step
+		}
 	}
 	return p
 }

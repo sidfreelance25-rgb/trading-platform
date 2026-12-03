@@ -12,13 +12,15 @@ import (
 )
 
 type instrument struct {
-	ID           string
-	Name         string
-	Category     string
-	Base         int64
-	Swing        int64
-	PriceStep    int64
-	ModelVersion string
+	ID               string
+	Name             string
+	Category         string
+	Base             int64
+	Swing            int64
+	PriceStep        int64
+	ModelVersion     string
+	reference        int64
+	calibrationStart int64
 }
 
 var instruments = []instrument{
@@ -88,6 +90,19 @@ func findInstrument(id string) (instrument, bool) {
 	return instrument{}, false
 }
 
+func (s *Service) calibrated(i instrument) instrument {
+	if s.calibrationStart != 0 {
+		i.reference = otcReference[i.ID]
+		i.calibrationStart = s.calibrationStart
+	}
+	return i
+}
+
+func (s *Service) findInstrument(id string) (instrument, bool) {
+	i, ok := findInstrument(id)
+	return s.calibrated(i), ok
+}
+
 func (i instrument) isOTC() bool { return i.ModelVersion != "" }
 
 // Prices are integer units at a scale of 100,000. Every UTC second has one
@@ -147,7 +162,7 @@ func marketInterval(r *http.Request) (int64, error) {
 }
 
 func (s *Service) marketHistory(w http.ResponseWriter, r *http.Request) error {
-	i, ok := findInstrument(r.PathValue("id"))
+	i, ok := s.findInstrument(r.PathValue("id"))
 	if !ok {
 		return problem(404, "Unknown instrument.")
 	}
@@ -196,7 +211,7 @@ func (s *Service) marketHistory(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Service) marketSocket(w http.ResponseWriter, r *http.Request) error {
-	i, ok := findInstrument(r.PathValue("id"))
+	i, ok := s.findInstrument(r.PathValue("id"))
 	if !ok {
 		return problem(404, "Unknown instrument.")
 	}

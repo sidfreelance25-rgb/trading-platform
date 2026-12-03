@@ -395,6 +395,8 @@ function App() {
             <a className="primary-button" href="/wallet/deposit">Deposit</a>
           </header>}
           {market ? <Suspense fallback={<p>Loading chart…</p>}><MarketChart pinOwner={account?.email ?? "visitor"} instrument={market} markets={markets} predictions={account ? predictions : []}
+            previewDuration={!desktop && (orderMode !== 'instant' || expiryMode === 'Timer') ? duration : undefined}
+            previewExpiry={!desktop && orderMode === 'instant' && expiryMode === 'Time' && expiry !== null ? expiry * 1000 : undefined}
             mobileHistory={desktop ? undefined : account
               ? <RecentTrades predictions={predictions} onViewAll={()=>{setTradeSection('History');showMobile('Trades')}}/>
               : <p><a href="/login">Sign in</a> to view your recent trades.</p>}

@@ -47,7 +47,10 @@ export function canvas(
   const localTime = new Intl.DateTimeFormat(undefined, {
     hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
   })
-  let lastTickTime: number | undefined
+  let previewDuration: number | undefined
+  let previewExpiry: number | undefined
+  let fitPreview = false
+  let previewBaseSpan: number | undefined
   const priceGuide = document.createElement('div')
   const priceTag = document.createElement('span')
   priceGuide.className = 'live-price-guide'
@@ -120,6 +123,7 @@ export function canvas(
     onHistory(away)
   }
   chart.on('datazoom', () => {
+    previewBaseSpan = undefined
     const zoom = (chart.getOption().dataZoom as { startValue: number; endValue: number }[])[0]
     first = zoom.startValue
     last = zoom.endValue
@@ -186,7 +190,7 @@ export function canvas(
   // Candle spacing is a whole number of CSS pixels, so every candle rounds the same way.
   function plotWidth() { return host.clientWidth - plotLeft - plotRight }
   function windowSpan() {
-    if (!mobile || zoomed) return span
+    if (!mobile || zoomed || previewBaseSpan !== undefined) return span
     return plotWidth() * duration / Math.max(2, Math.round(plotWidth() * duration / span))
   }
   function whole(time: number) {
@@ -395,11 +399,26 @@ export function canvas(
     if (!dirty || !ready()) return
     dirty = false
     const bar = data.bars.at(-1)!
+    const previewEnd = previewExpiry ?? (previewDuration === undefined ? undefined : bar.t + previewDuration * 1000)
+    const lead = Math.max(0, (previewEnd ?? bar.t) - bar.t)
     if (follow && mobile) {
+      if (fitPreview) {
+        const base = previewBaseSpan ?? span
+        const required = lead > base * (restRoom - minRoom)
+          ? lead / (restRoom - minRoom) + duration
+          : base
+        previewBaseSpan = required > base ? base : undefined
+        if (required !== span) {
+          span = required
+          liveEnd = undefined
+          slide = undefined
+        }
+      }
       span = windowSpan()
       const target = whole(bar.t + span * restRoom)
       liveEnd ??= target
-      if (!slide && !pressed && liveEnd - (bar.t + duration / 2) < span * minRoom)
+      const rightmost = bar.t + Math.max(duration / 2, lead <= span * (restRoom - minRoom) ? lead : 0)
+      if (!slide && !pressed && liveEnd - rightmost < span * minRoom)
         slide = { from: liveEnd, to: target, t0: now }
       if (slide) {
         const progress = reducedMotion.matches ? 1 : Math.min(1, (now - slide.t0) / slideMs)
@@ -418,6 +437,7 @@ export function canvas(
         if (!dirty) { liveEnd = centerTarget; centerTarget = undefined }
       }
     }
+    fitPreview = false
     const end = follow ? liveEnd : last
     const start = follow ? liveEnd! - span : first
     if (!slide) reportOffscreen(start, end)
@@ -440,8 +460,10 @@ export function canvas(
       const values = data.columns[key] ?? []
       return values.length + '|' + values[0]?.[0] + '|' + values.at(-1)?.join(',')
     })
-    const guideTime = mobile ? lastTickTime ?? bar.t : bar.t
-    const next = [start, end, signatures.join('#'), guideTime, bar.c, host.clientWidth, host.clientHeight,
+    const previewVisible = mobile && previewEnd !== undefined && previewEnd > bar.t
+    const guideData = [[bar.t, bar.c, 0, Number(previewVisible)]]
+    if (previewVisible) guideData.push([previewEnd, bar.c, 1, 1])
+    const next = [start, end, signatures.join('#'), bar.t, previewVisible ? previewEnd : '', bar.c, host.clientWidth, host.clientHeight,
       JSON.stringify(marks), alarms.join(), active.map((t) => t.id).join(), trends.length].join('|')
     pushedSpan = end! - start!
     if (!structural && next === viewSignature) return
@@ -492,17 +514,25 @@ export function canvas(
           ...(structural ? {
             type: 'custom', z: 1, silent: true, clip: true, tooltip: { show: false },
             encode: { x: 0, y: -1 },
-            renderItem: (params: { coordSys: { y: number; height: number } }, api: {
+            renderItem: (params: { coordSys: { x: number; y: number; width: number; height: number } }, api: {
               value: (dimension: number) => number; coord: (point: number[]) => number[]
             }) => {
-              const [raw] = api.coord([api.value(0), api.value(1)])
-              const x = mobile ? Math.floor(raw) + 0.5 : raw
-              const bottom = params.coordSys.y + params.coordSys.height
-              return { type: 'line', shape: { x1: x, x2: x, y1: params.coordSys.y, y2: bottom },
-                style: { stroke: ink, opacity: 0.8, lineWidth: 1, lineDash: [4, 3] } }
+              const [x] = api.coord([api.value(0), api.value(1)])
+              const { x: left, y: top, width, height } = params.coordSys
+              const expiry = api.value(2) === 1
+              const label = expiry ? 'End of trade' : 'Beginning of trade'
+              const alignRight = !expiry
+              const line = { type: 'line' as const, shape: { x1: x, x2: x, y1: top, y2: top + height },
+                style: { stroke: ink, opacity: expiry ? 0.65 : 0.8, lineWidth: 1,
+                  lineDash: expiry ? undefined : [4, 3] } }
+              if (!api.value(3) || (alignRight ? x - left < 145 : left + width - x < 78)) return line
+              return { type: 'group', children: [line, { type: 'text', style: {
+                x: x + (alignRight ? -5 : 5), y: top + 6, text: label,
+                align: alignRight ? 'right' : 'left', fill: ink, fontSize: 10
+              } }] }
             }
           } : {}),
-          data: [[guideTime, bar.c]]
+          data: guideData
         }],
         dataZoom: [{
           ...config?.dataZoom[0],
@@ -543,7 +573,6 @@ export function canvas(
   return {
     update(price: number, ts?: number, offset?: number) {
       if (ts !== undefined) {
-        lastTickTime = ts
         clockOffset = offset ?? ts - Date.now()
       }
       if (previous !== undefined) {
@@ -588,6 +617,12 @@ export function canvas(
         slide = { from, to: whole(data.bars.at(-1)!.t + span * restRoom), t0: performance.now() }
       } else liveEnd = undefined
       reportOffscreen(undefined, undefined)
+      invalidate()
+    },
+    preview(seconds?: number, expiry?: number) {
+      previewDuration = seconds
+      previewExpiry = expiry
+      fitPreview = true
       invalidate()
     },
     trades(next: Prediction[]) {

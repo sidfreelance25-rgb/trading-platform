@@ -25,6 +25,8 @@ type Props = {
   onStatus: (live: boolean) => void
   onQuote: (id: string, price: number) => void
   mobileHistory?: ReactNode
+  previewDuration?: number
+  previewExpiry?: number
   analysis?: {host:HTMLElement | null; selected:string | null; select:(name:'Indicators'|'Drawing tools'|null)=>void}
   demo?: boolean
   light?: boolean
@@ -45,7 +47,7 @@ export function MarketChart({
   onQuote,
   demo,
   light,
-  feedUrl, analysis, mobileHistory
+  feedUrl, analysis, mobileHistory, previewDuration, previewExpiry
 }: Props) {
   type Menu = 'Candle interval' | 'Chart style' | 'Indicators' | 'Drawing tools'
   const [localMenu, setLocalMenu] = useState<Menu | null>(null)
@@ -272,6 +274,8 @@ export function MarketChart({
     () => engine.current?.settings(style, indicators),
     [style, indicators, interval, instrument.id, light]
   )
+  useEffect(() => engine.current?.preview(previewDuration, previewExpiry),
+    [previewDuration, previewExpiry, interval, instrument.id, light])
   useEffect(() => engine.current?.tool(tool), [tool, interval, instrument.id, light])
   useEffect(() => {
     const current = predictions.filter((p) => p.instrument === instrument.id)

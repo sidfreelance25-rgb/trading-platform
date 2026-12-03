@@ -1,3 +1,4 @@
+import { ActiveTradeCards, TradeCloseDetails } from './ActiveTradeCards'
 import { useEffect, useState } from 'react'
 import { BookOpen, CircleHelp, GraduationCap, Headphones, Wallet, Target, Trophy } from 'lucide-react'
 import { units, price, type Prediction, type Account } from './api'
@@ -35,7 +36,7 @@ export function HelpPanel() {
   return <div className="help-topics">{help.map(({name,Icon})=><button key={name} onClick={()=>setSelected(name)}><Icon size={21}/>{name}</button>)}</div>
 }
 export type QueuedOrder = {id:number; instrument:string; mode:string; target:number; status:string; reason:string; tradeId:number|null}
-export function TradesPanel({trades,orders,cancel,explore,offset,section,select}: {section:string; select:(s:string)=>void; trades:Prediction[];orders:QueuedOrder[];cancel:(id:number)=>void;explore:()=>void;offset:number}) {
+export function TradesPanel({trades,orders,cancel,explore,offset,section,select,mobile}: {mobile?:boolean;section:string; select:(s:string)=>void; trades:Prediction[];orders:QueuedOrder[];cancel:(id:number)=>void;explore:()=>void;offset:number}) {
   const [now,setNow] = useState(Date.now)
   const active = trades.filter(t=>t.outcome==='OPEN')
   const pending = orders.filter(o=>o.status==='Pending')
@@ -47,7 +48,7 @@ export function TradesPanel({trades,orders,cancel,explore,offset,section,select}
   const shown = section==='Active' ? active : section==='History' ? trades.filter(t=>t.outcome!=='OPEN') : []
   const queued = section==='Pending' ? pending : section==='History' ? orders.filter(o=>o.status!=='Pending') : []
   return <><div className="drawer-tabs">{['Active','Pending','History'].map(s=><button key={s} aria-pressed={s===section} onClick={()=>select(s)}>{s}</button>)}</div>
-    {shown.map(t=><div className="nav-card" key={t.id}><strong>{t.instrument} · {t.direction}</strong><small>{units(t.stake)} · {t.outcome==='OPEN' ? Math.max(0, Math.ceil((Date.parse(t.expiresAt)-now-offset)/1000))+'s remaining' : t.outcome+' · Net '+units(t.credit-t.stake)}</small></div>)}
+    {mobile && section==='Active' ? <ActiveTradeCards trades={trades} offset={offset}/> : shown.map(t=><div className="nav-card" key={t.id}><strong>{t.instrument} · {t.direction}</strong><small>{units(t.stake)} · {t.outcome==='OPEN' ? Math.max(0, Math.ceil((Date.parse(t.expiresAt)-now-offset)/1000))+'s remaining' : (t.outcome==='SOLD'?'Sold early':t.outcome)+' · Net '+units(t.credit-t.stake)}</small>{mobile && t.outcome!=='OPEN' && <TradeCloseDetails trade={t}/>}</div>)}
     {queued.map(o=><div className="nav-card" key={o.id}><strong>{o.instrument} · {o.status}</strong><small>{o.mode==='time'?new Date(o.target*1000).toLocaleString():price(o.target,o.instrument)} {o.reason}</small>{o.status==='Pending'&&<button onClick={()=>cancel(o.id)}>Cancel order</button>}</div>)}
-    {!shown.length&&!queued.length&&<><p>{section==='History'?'Your settled trades and completed orders will appear here.':section==='Pending'?'No pending orders.':'No active Fixed Time trades.'}</p><button onClick={explore}>Explore assets</button></>}</>
+    {!(mobile && section==='Active')&&!shown.length&&!queued.length&&<><p>{section==='History'?'Your settled trades and completed orders will appear here.':section==='Pending'?'No pending orders.':'No active Fixed Time trades.'}</p><button onClick={explore}>Explore assets</button></>}</>
 }

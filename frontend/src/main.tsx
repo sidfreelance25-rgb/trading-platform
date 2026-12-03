@@ -17,6 +17,7 @@ import './workspace.css'
 import './theme.css'
 import './navigator.css'
 import './mobile.css'
+import { ActiveTradeCards } from './ActiveTradeCards'
 import { MobileExpiry } from './MobileExpiry'
 import { HomePanel, TradesPanel, FundedPanel, HelpPanel, type QueuedOrder } from './NavigatorPanels'
 import { MarketPicker } from './MarketPicker'
@@ -375,7 +376,7 @@ function App() {
             <HomePanel key={email || 'visitor'} account={account} trades={account ? predictions : []}/>
           </>}
           {mobileScreen === 'Trades' && (account ?
-            <TradesPanel section={tradeSection} select={setTradeSection} trades={predictions} orders={orders}
+            <TradesPanel mobile section={tradeSection} select={setTradeSection} trades={predictions} orders={orders}
               cancel={cancelOrder} explore={() => showMobile('Market')} offset={offset.current}/> :
             <><p>Sign in to view your trades and orders.</p><a className="secondary-button" href="/login">Sign in</a></>)}
           {mobileScreen === 'Funded' && <FundedPanel/>}
@@ -398,7 +399,7 @@ function App() {
             previewDuration={!desktop && (orderMode !== 'instant' || expiryMode === 'Timer') ? duration : undefined}
             previewExpiry={!desktop && orderMode === 'instant' && expiryMode === 'Time' && expiry !== null ? expiry * 1000 : undefined}
             mobileHistory={desktop ? undefined : account
-              ? <RecentTrades predictions={predictions} onViewAll={()=>{setTradeSection('History');showMobile('Trades')}}/>
+              ? <><ActiveTradeCards trades={predictions} offset={offset.current}/><button className="text-button" onClick={()=>{setTradeSection('History');showMobile('Trades')}}>Trade history</button></>
               : <p><a href="/login">Sign in</a> to view your recent trades.</p>}
             analysis={desktop ? {host:analysisHost,selected:drawer,select:showDrawer}:undefined} onMarketChange={changeMarket} onStatus={setLive} onClock={onClock} onQuote={onQuote} /></Suspense> :
             <section className="panel market-empty"><p role="status">{marketError || 'Loading markets…'}</p>
@@ -507,7 +508,7 @@ function App() {
   )
 }
 
-const settledLabels = { WIN: 'Won', LOSS: 'Lost', REFUND: 'Refunded' }
+const settledLabels = { WIN: 'Won', LOSS: 'Lost', REFUND: 'Refunded', SOLD: 'Sold early' }
 
 function RecentTrades({ predictions, onViewAll }: { predictions: Prediction[]; onViewAll: () => void }) {
   return <section className="recent-trades" aria-labelledby="recent-trades-title">
@@ -560,7 +561,7 @@ function Positions({ predictions, offset }: { predictions: Prediction[]; offset:
 
 function WalletHistory({ ledger }: { ledger: LedgerEntry[] }) {
   if (!ledger.length) return <div className="empty-state"><Wallet size={22} /><p>No wallet entries yet.</p></div>
-  const labels: Record<string, string> = { OPENING: 'Opening balance', STAKE: 'Trade amount', ADMIN_CREDIT: 'Admin wallet credit', WIN: 'Win credit', LOSS: 'Loss settled', REFUND: 'Amount refunded', RESET: 'Demo balance reset' }
+  const labels: Record<string, string> = { OPENING: 'Opening balance', STAKE: 'Trade amount', SOLD: 'Early sale credit', ADMIN_CREDIT: 'Admin wallet credit', WIN: 'Win credit', LOSS: 'Loss settled', REFUND: 'Amount refunded', RESET: 'Demo balance reset' }
   return <div className="table-scroll"><table>
     <thead><tr><th>Event</th><th>Amount</th><th>Balance after entry</th><th>Time</th></tr></thead>
     <tbody>{ledger.map(entry => <tr key={entry.version}><td>{labels[entry.kind] || entry.kind}</td>

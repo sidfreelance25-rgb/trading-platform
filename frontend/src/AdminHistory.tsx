@@ -13,8 +13,8 @@ type HistoryRecord = {
 }
 
 const kinds = {
-  transactions: ['OPENING', 'STAKE', 'WIN', 'LOSS', 'REFUND', 'RESET', 'ADMIN_CREDIT'],
-  trades: ['OPEN', 'WIN', 'LOSS', 'REFUND'],
+  transactions: ['OPENING', 'STAKE', 'WIN', 'LOSS', 'SOLD', 'REFUND', 'RESET', 'ADMIN_CREDIT'],
+  trades: ['OPEN', 'WIN', 'LOSS', 'SOLD', 'REFUND'],
   actions: ['CREATE', 'CREDIT', 'DELETE'],
 }
 const titles: Record<HistoryView, [string, string]> = {

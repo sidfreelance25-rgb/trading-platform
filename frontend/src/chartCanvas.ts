@@ -113,7 +113,7 @@ export function canvas(
     const trade = resultQueue.shift()
     if (!trade || trade.exit === null) return
     const net = (trade.credit - trade.stake) / 100
-    const [x,y] = chart.convertToPixel({gridIndex: 0}, [Date.parse(trade.expiresAt), trade.exit / 100000]) as Point
+    const [x,y] = chart.convertToPixel({gridIndex: 0}, [Date.parse(trade.outcome==='SOLD' && trade.settledAt ? trade.settledAt : trade.expiresAt), trade.exit / 100000]) as Point
     resultCard = document.createElement('div')
     resultCard.className = 'mobile-trade-result'
     resultCard.dataset.outcome = trade.outcome

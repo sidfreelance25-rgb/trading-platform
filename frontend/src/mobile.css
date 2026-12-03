@@ -191,3 +191,9 @@
   .trade-screen .ec-controls:has([aria-label="Chart tools"][aria-expanded=true]) { grid-auto-flow: column; }
   .trade-screen .ec-controls:has([aria-label="Chart tools"]) :is(.ec-popup,.ec-tool-options) { inset: 45px auto auto 0; max-height: calc(100cqh - 50px); }
 }
+@media (max-width:700px) {
+  .active-trade-list { display:grid; gap:8px; clear:both; }
+  .active-trade-list .nav-card { display:grid; gap:5px; padding:10px; }
+  .active-trade-list button,.trade-confirm button { min-height:36px; padding:5px 10px; background:var(--control-bg); color:var(--contrast-primary); border:1px solid var(--line); border-radius:6px; }
+  .trade-confirm { display:grid; gap:5px; }
+}

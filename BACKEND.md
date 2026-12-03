@@ -76,3 +76,11 @@ Deposits and withdrawals are deferred until a gateway is selected. The proposed 
 6. Enable production coordinates after the operator confirms provider and market-data agreements, launch-market eligibility, and operational checks for money movement and customer protection.
 
 Admin sign-in uses the socket peer IP by default. Behind a reverse proxy, set `TRUSTED_PROXY_CIDRS` to a comma-separated list of addresses or networks for trusted proxy hops that correctly set or append `X-Forwarded-For`. Forwarded addresses from untrusted peers are ignored.
+
+### Early sales and double up
+
+The virtual OTC service exposes `GET /api/v1/sale-quotes` for the signed-in customer's active trades. Values use ledger minor units and the instrument's stored price scale. Projected return is the total credit if the current price were the expiry price. Early-sale credit is a separate firm virtual offer. The simulator applies 32 preceding, non-overlapping price changes of the remaining horizon to the current price and averages the resulting contract credits, rounded to the nearest minor unit. Offers last up to three seconds. The final second is reserved for automatic expiry. A paused market cannot execute a new sale.
+
+`POST /api/v1/predictions/{id}/sell` accepts the issued token. Successful closure persists the accepted quote, credits the wallet once, and records SOLD and the actual closure timestamp. Replaying the accepted token returns the original credit. A changed or expired offer requires fresh confirmation.
+
+Double up submits a prediction with a new request key and the open parent ID. It uses the same instrument, direction, stake and duration, a fresh server entry, and the prevailing payout rate. Each child has its own expiry and ledger debit. Real-money accounts require a live execution and pricing integration before enabling either action.

@@ -356,7 +356,7 @@ export function MarketChart({
         {mobileHistory && <aside ref={sheet} className="ec-history-sheet" aria-label="Recent trade history"
           aria-hidden={overlay!=='history'} inert={overlay!=='history'}>
           <button className="ec-history-close" aria-label="Close recent trades" onClick={()=>{setOverlay(null);historyToggle.current?.focus()}}><X size={17}/></button>
-          {mobileHistory}
+          {overlay==='history' && mobileHistory}
         </aside>}
       </div>
     </section>

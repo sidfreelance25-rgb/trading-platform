@@ -27,7 +27,7 @@ func (s *Service) scheduleOrder(w http.ResponseWriter, r *http.Request) error {
 	}
 	i, ok := s.findInstrument(in.Instrument)
 	var key pgtype.UUID
-	if !ok || !i.isOTC() || key.Scan(in.RequestKey) != nil || !key.Valid || in.Stake < 100 || in.Stake > 100000 || in.Duration < 5 || in.Duration > maxTradeDuration || in.Expiry != 0 || (in.Direction != "UP" && in.Direction != "DOWN") || (in.Mode != "time" && in.Mode != "price") || in.Target <= 0 {
+	if !ok || !i.isOTC() || key.Scan(in.RequestKey) != nil || !key.Valid || in.Stake < 100 || in.Stake > 100000 || in.Duration < 5 || in.Duration > maxTradeDuration || in.ParentID != 0 || in.Expiry != 0 || (in.Direction != "UP" && in.Direction != "DOWN") || (in.Mode != "time" && in.Mode != "price") || in.Target <= 0 {
 		return problem(400, "Invalid order details.")
 	}
 	ctx := r.Context()

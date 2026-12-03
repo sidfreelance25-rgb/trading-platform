@@ -12,6 +12,7 @@ import (
 )
 
 type prediction struct {
+	ParentID    int64      `json:"parentId,omitempty"`
 	ID          int64      `json:"id"`
 	Instrument  string     `json:"instrument"`
 	Direction   string     `json:"direction"`
@@ -29,17 +30,19 @@ type prediction struct {
 	Credit      int64      `json:"credit"`
 }
 
-const predictionFields = `id,instrument,direction,stake,duration,payout_bps,entry,entry_second,COALESCE(entry_at,expires_at-duration*interval '1 second'),settled_at,expires_at,outcome,exit,exit_second,credit`
+const predictionFields = `coalesce(parent_id,0),id,instrument,direction,stake,duration,payout_bps,entry,entry_second,COALESCE(entry_at,expires_at-duration*interval '1 second'),settled_at,expires_at,outcome,exit,exit_second,credit`
 
 const maxTradeDuration = 14400
 
 type predictionInput struct {
-	Expiry     int64  `json:"expiry,omitempty"`
-	Instrument string `json:"instrument"`
-	Direction  string `json:"direction"`
-	Stake      int64  `json:"stake"`
-	Duration   int    `json:"duration"`
-	RequestKey string `json:"requestKey"`
+	parentExpiry time.Time
+	ParentID     int64  `json:"parentId,omitempty"`
+	Expiry       int64  `json:"expiry,omitempty"`
+	Instrument   string `json:"instrument"`
+	Direction    string `json:"direction"`
+	Stake        int64  `json:"stake"`
+	Duration     int    `json:"duration"`
+	RequestKey   string `json:"requestKey"`
 }
 
 func (s *Service) listPredictions(w http.ResponseWriter, r *http.Request) error {
@@ -102,7 +105,7 @@ func (s *Service) placePrediction(w http.ResponseWriter, r *http.Request) error 
 	}
 	prior, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[prediction])
 	if err == nil {
-		if prior.Instrument != input.Instrument || prior.Direction != input.Direction || prior.Stake != input.Stake || (input.Expiry == 0 && prior.Duration != input.Duration) || (input.Expiry != 0 && prior.ExpiresAt.Unix() != input.Expiry) {
+		if prior.ParentID != input.ParentID || prior.Instrument != input.Instrument || prior.Direction != input.Direction || prior.Stake != input.Stake || (input.Expiry == 0 && prior.Duration != input.Duration) || (input.Expiry != 0 && prior.ExpiresAt.Unix() != input.Expiry) {
 			return problem(409, "That request key belongs to a different prediction.")
 		}
 		writeJSON(w, 200, prior)
@@ -110,6 +113,18 @@ func (s *Service) placePrediction(w http.ResponseWriter, r *http.Request) error 
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return err
+	}
+	if input.ParentID != 0 {
+		var valid bool
+		err = tx.QueryRow(ctx, `SELECT outcome='OPEN' AND expires_at>$2 AND instrument=$3 AND direction=$4 AND stake=$5 AND duration=$6,expires_at
+			FROM simulator.predictions WHERE account_id=$1 AND id=$7 FOR UPDATE`,
+			user.ID, s.now(), input.Instrument, input.Direction, input.Stake, input.Duration, input.ParentID).Scan(&valid, &input.parentExpiry)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && (!valid || input.Expiry != 0)) {
+			return problem(409, "This trade is no longer eligible to double up.")
+		}
+		if err != nil {
+			return err
+		}
 	}
 	created, err := s.openTrade(ctx, tx, user.ID, balance, input, i, key, time.Time{})
 	if err != nil {
@@ -151,6 +166,9 @@ func (s *Service) openTrade(ctx context.Context, tx pgx.Tx, accountID, balance i
 		at = s.now()
 	}
 	at = at.UTC().Truncate(time.Microsecond)
+	if input.ParentID != 0 && !at.Before(input.parentExpiry) {
+		return prediction{}, problem(409, "The original trade has expired.")
+	}
 	expires := at.Add(time.Duration(input.Duration) * time.Second)
 	if input.Expiry != 0 {
 		expires = time.Unix(input.Expiry, 0).UTC()
@@ -161,10 +179,10 @@ func (s *Service) openTrade(ctx context.Context, tx pgx.Tx, accountID, balance i
 		input.Duration = int((remaining + time.Second - time.Microsecond) / time.Second)
 	}
 	rows, err := tx.Query(ctx, `INSERT INTO simulator.predictions
-		(account_id,request_key,instrument,direction,stake,duration,payout_bps,entry,entry_second,expires_at,entry_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING `+predictionFields,
+		(account_id,request_key,instrument,direction,stake,duration,payout_bps,entry,entry_second,expires_at,entry_at,parent_id)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,nullif($12::bigint,0)) RETURNING `+predictionFields,
 		accountID, key, i.ID, input.Direction, input.Stake, input.Duration, payout, i.price(at.Unix()), at.Unix(),
-		expires, at)
+		expires, at, input.ParentID)
 	if err != nil {
 		return prediction{}, err
 	}

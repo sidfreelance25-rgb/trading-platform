@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, X, ChartCandlestick, Activity, Pencil, Ellipsis, BriefcaseBusiness } from 'lucide-react'
+import { Check, X, ChartCandlestick, Activity, Pencil, Ellipsis, BriefcaseBusiness, ChevronsRight } from 'lucide-react'
 import {
   api,
   pricePrecision,
@@ -312,8 +312,9 @@ export function MarketChart({
           <MarketPicker key={pinOwner} owner={pinOwner} instrument={instrument} markets={markets} choose={onMarketChange}/>
         </div>}
         {back && (
-          <button className="go-live" onClick={() => engine.current?.live()}>
-            Go to live
+          <button className="go-live" title="Go to latest candle" onClick={() => engine.current?.live()}>
+            <ChevronsRight className="go-live-icon" size={20} aria-hidden="true" />
+            <span className="go-live-label">Go to live</span>
           </button>
         )}
         {notice && (

@@ -15,3 +15,7 @@ For another source pass a WebSocket URL via the MarketChart `feedUrl` prop. Use 
 In Chrome DevTools open **Rendering → Frame rendering stats**. Pan the slider with RSI and MACD enabled and compare frame rate on desktop and a mobile viewport. The feed updates at 5 Hz. The display frame rate during interaction is a separate measurement.
 
 In **Performance**, record ten seconds while trading. Inspect the 100 ms timer and the `flush` / `setOption` calls in the Main track (use the Vite development server for named functions). Check their duration and the following rendering tasks: lazy update defers Canvas drawing. Compare with indicators disabled and with older history loaded. For a 60 Hz interaction, a frame has about 16.7 ms available. Reacting to a quote only recalculates the current indicator row. ECharts receives updated data arrays for changed series.
+
+## Mobile viewport
+
+On narrow screens the visible time window stays fixed while the live candle grows, so history never moves on a price update. When the live candle comes within 12% of the right edge, the window slides once (about 360 ms, ease-out) to restore 40% of right-side room. The slide waits while a finger is down. A floating button appears only when the latest candle is outside the window and glides back to live. Candle spacing is a whole number of CSS pixels, bodies use whole-pixel widths, and the price guides are pixel-snapped. Redraws are batched in `requestAnimationFrame` and skipped when nothing visible changed. Desktop keeps its existing recentering and the text "Go to live" button.

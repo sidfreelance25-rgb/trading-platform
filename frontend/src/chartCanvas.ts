@@ -34,7 +34,7 @@ export function canvas(
   onAlarm: (p: number) => void,
   loadEarlier: () => void
 ) {
-  const chart = init(host, undefined, { renderer: 'canvas' })
+  const chart = init(host, undefined, { renderer: 'canvas', devicePixelRatio: Math.max(1, window.devicePixelRatio || 1) })
   const css = getComputedStyle(host)
   const color = (name: string) => css.getPropertyValue('--plot-' + name).trim()
   const up = color('up'),
@@ -60,10 +60,13 @@ export function canvas(
     const bar = data.bars.at(-1)
     if (!bar) return
     const y = chart.convertToPixel({ yAxisIndex: 0 }, bar.c) as number
-    priceGuide.hidden = !Number.isFinite(y) || !chart.containPixel({ gridIndex: 0 }, [Math.max(1, plotLeft + 1), y])
-    if (!priceGuide.hidden) {
-      priceGuide.style.top = y + 'px'
-      priceTag.textContent = bar.c.toFixed(precision)
+    const hidden = !Number.isFinite(y) || !chart.containPixel({ gridIndex: 0 }, [Math.max(1, plotLeft + 1), y])
+    if (priceGuide.hidden !== hidden) priceGuide.hidden = hidden
+    if (!hidden) {
+      const top = (mobile ? Math.round(y) : y) + 'px'
+      if (priceGuide.style.top !== top) priceGuide.style.top = top
+      const label = bar.c.toFixed(precision)
+      if (priceTag.textContent !== label) priceTag.textContent = label
     }
   })
   let style: Style = 'Candlestick',
@@ -85,18 +88,110 @@ export function canvas(
   let liveEnd: number | undefined
   let centerTarget: number | undefined
   let first: number | undefined, last: number | undefined
+  const duration = data.seconds * 1000
+  // Right-side room kept after the chart steps, and the room left that triggers the next step.
+  const restRoom = 0.4, minRoom = 0.12, slideMs = 360
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  let slide: { from: number; to: number; t0: number } | undefined
+  let pressed = false, zoomed = false, pushedSpan = 0
+  // ECharts owns the window while the user drags or pinches; pushing our copy back would snap it to a stale value.
+  let touched = -Infinity, settle = 0
+  let fling = 0
+  const samples: { t: number; centre: number; width: number }[] = []
+  let offscreen: boolean | undefined
+  let frame = 0, lastFlush = 0
+  function invalidate() {
+    dirty = true
+    if (!frame) frame = requestAnimationFrame(tick)
+  }
+  function publish(from: number | undefined, to: number | undefined) {
+    if (from === undefined || to === undefined) return
+    const view = Math.round(from) + ',' + Math.round(to)
+    if (host.dataset.view !== view) host.dataset.view = view
+  }
+  function reportOffscreen(from: number | undefined, to: number | undefined) {
+    const bar = data.bars.at(-1)
+    const away = mobile
+      ? from !== undefined && to !== undefined && !!bar && (bar.t < from || bar.t > to)
+      : !follow
+    if (away === offscreen) return
+    offscreen = away
+    onHistory(away)
+  }
   chart.on('datazoom', () => {
     const zoom = (chart.getOption().dataZoom as { startValue: number; endValue: number }[])[0]
     first = zoom.startValue
     last = zoom.endValue
+    if (pushedSpan && Math.abs(last - first - pushedSpan) > pushedSpan * 0.002) zoomed = true
     span = Math.max(data.seconds * 3000, last - first)
     follow = last >= (data.bars.at(-1)?.t ?? 0)
     liveEnd = last
     centerTarget = undefined
-    onHistory(!follow)
+    slide = undefined
+    reportOffscreen(first, last)
+    publish(first, last)
     if (!follow && first <= data.bars[0].t + data.seconds * 3000) loadEarlier()
-    dirty = true
+    touched = performance.now()
+    if (pressed) {
+      samples.push({ t: touched, centre: (first + last) / 2, width: last - first })
+      if (samples.length > 12) samples.shift()
+    }
+    window.clearTimeout(settle)
+    settle = window.setTimeout(invalidate, 220)
+    if (trends.length) invalidate()
   })
+  function stopFling() {
+    cancelAnimationFrame(fling)
+    fling = 0
+  }
+  // Carry a finger flick on as a decaying glide so a drag does not stop dead on release.
+  function startFling() {
+    const now = performance.now()
+    const recent = samples.filter((sample) => now - sample.t < 90)
+    samples.length = 0
+    if (!mobile || reducedMotion.matches || recent.length < 3 || first === undefined || last === undefined) return
+    const a = recent[0], b = recent[recent.length - 1]
+    if (b.t <= a.t || Math.abs(b.width - a.width) > a.width * 0.004) return
+    const unit = (last - first) / plotWidth()
+    let velocity = (b.centre - a.centre) / (b.t - a.t)
+    if (Math.abs(velocity) / unit < 0.15) return
+    let from = first, to = last, previous = now
+    const lowest = Math.min(data.bars[0].t, first), highest = data.bars.at(-1)!.t + (last - first) * 0.46
+    const step = (time: number) => {
+      const dt = Math.min(48, time - previous)
+      previous = time
+      velocity *= Math.exp(-dt / 325)
+      let shift = velocity * dt
+      if (from + shift < lowest) { shift = lowest - from; velocity = 0 }
+      if (to + shift > highest) { shift = highest - to; velocity = 0 }
+      from += shift
+      to += shift
+      chart.dispatchAction({ type: 'dataZoom', dataZoomIndex: 0, startValue: from, endValue: to })
+      fling = Math.abs(velocity) / unit < 0.02 ? 0 : requestAnimationFrame(step)
+    }
+    fling = requestAnimationFrame(step)
+  }
+  function pressStart() {
+    pressed = true
+    stopFling()
+    samples.length = 0
+  }
+  function pressEnd(event: Event) {
+    if (!pressed) return
+    pressed = false
+    if (event.type === 'pointerup') startFling()
+    invalidate()
+  }
+  // Candle spacing is a whole number of CSS pixels, so every candle rounds the same way.
+  function plotWidth() { return host.clientWidth - plotLeft - plotRight }
+  function windowSpan() {
+    if (!mobile || zoomed) return span
+    return plotWidth() * duration / Math.max(2, Math.round(plotWidth() * duration / span))
+  }
+  function whole(time: number) {
+    const unit = span / plotWidth()
+    return Math.round(time / unit) * unit
+  }
   function zoomAt(clientX: number, clientY: number, factor: number) {
     if (liveEnd === undefined || !data.bars.length) return false
     const rect = host.getBoundingClientRect()
@@ -147,8 +242,13 @@ export function canvas(
     plotRight = mobile ? 0 : 66
     priceGuide.style.left = plotLeft + 'px'
     priceGuide.style.right = plotRight + 'px'
-    structural = dirty = true
+    structural = true
+    zoomed = false
+    invalidate()
   }, {signal: gestures.signal})
+  host.addEventListener('pointerdown', pressStart, { capture: true, signal: gestures.signal })
+  window.addEventListener('pointerup', pressEnd, { signal: gestures.signal })
+  window.addEventListener('pointercancel', pressEnd, { signal: gestures.signal })
   host.addEventListener('wheel', wheel, listener)
   for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const)
     host.addEventListener(type, pinch, listener)
@@ -170,13 +270,13 @@ export function canvas(
     const p = chart.convertFromPixel({ gridIndex: 0 }, xy) as Point
     if (tool === 'alarm') {
       alarms.push(p[1])
-      dirty = true
+      invalidate()
     }
     if (tool === 'trend') {
       if (pending) {
         trends.push([pending, p])
         pending = undefined
-        dirty = true
+        invalidate()
       } else pending = p
     }
   })
@@ -233,6 +333,7 @@ export function canvas(
         xAxisIndex: panes.map((_, n) => n),
         zoomOnMouseWheel: !mobile,
         moveOnMouseWheel: false,
+        ...(mobile ? { throttle: 0 } : {}),
         filterMode: 'weakFilter'
       }],
       series: keys.map((key) => {
@@ -253,7 +354,7 @@ export function canvas(
           encode: { x: 0, y: key === 'candle' ? [1, 2, 3, 4] : 1 },
           showSymbol: false,
           sampling: 'lttb',
-          animation: key === 'candle' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+          animation: key === 'candle' && !mobile && !reducedMotion.matches,
           animationDuration: 0,
           animationDurationUpdate: 180,
           animationEasingUpdate: 'linear',
@@ -271,12 +372,42 @@ export function canvas(
       })
     }
   }
-  function flush() {
-    if (!dirty || !host.clientWidth || !host.clientHeight || !data.bars.length) return
+  function candleWidth() {
+    const width = Math.max(1, plotWidth() * duration / span * 0.8)
+    return mobile ? Math.max(1, Math.floor(width)) : width
+  }
+  function ready() {
+    return Boolean(host.clientWidth && host.clientHeight && data.bars.length)
+  }
+  function tick(now: number) {
+    frame = 0
+    if (!mobile && now - lastFlush < 100) {
+      frame = requestAnimationFrame(tick)
+      return
+    }
+    lastFlush = now
+    flush(now)
+    if (dirty && ready()) frame = requestAnimationFrame(tick)
+  }
+  let viewSignature = ''
+  function flush(now: number) {
+    if (!dirty || !ready()) return
     dirty = false
     const bar = data.bars.at(-1)!
     if (follow && mobile) {
-      liveEnd = (lastTickTime ?? bar.t) + span * 0.19
+      span = windowSpan()
+      const target = whole(bar.t + span * restRoom)
+      liveEnd ??= target
+      if (!slide && !pressed && liveEnd - (bar.t + duration / 2) < span * minRoom)
+        slide = { from: liveEnd, to: target, t0: now }
+      if (slide) {
+        const progress = reducedMotion.matches ? 1 : Math.min(1, (now - slide.t0) / slideMs)
+        liveEnd = progress < 1
+          ? slide.from + (slide.to - slide.from) * (1 - (1 - progress) ** 3)
+          : slide.to
+        if (progress < 1) dirty = true
+        else slide = undefined
+      }
     } else if (follow) {
       liveEnd ??= bar.t + span * 0.44
       if (bar.t >= liveEnd - span * 0.12) centerTarget = bar.t + span * 0.44
@@ -288,6 +419,8 @@ export function canvas(
     }
     const end = follow ? liveEnd : last
     const start = follow ? liveEnd! - span : first
+    if (!slide) reportOffscreen(start, end)
+    publish(start, end)
     const config = structural ? layout() : undefined
     const active = trades.filter((t) => t.outcome === 'OPEN')
     const marks = active.map((t) => {
@@ -302,9 +435,20 @@ export function canvas(
           (pnl / 100).toFixed(2)
       }
     })
+    const signatures = keys.map((key) => {
+      const values = data.columns[key] ?? []
+      return values.length + '|' + values[0]?.[0] + '|' + values.at(-1)?.join(',')
+    })
+    const guideTime = mobile ? lastTickTime ?? bar.t : bar.t
+    const next = [start, end, signatures.join('#'), guideTime, bar.c, host.clientWidth, host.clientHeight,
+      JSON.stringify(marks), alarms.join(), active.map((t) => t.id).join(), trends.length].join('|')
+    pushedSpan = end! - start!
+    if (!structural && next === viewSignature) return
+    const hold = !config && !slide && (pressed || performance.now() - touched < 200)
+    viewSignature = hold ? '' : next
     const series = keys.flatMap((key, n) => {
       const values = data.columns[key] ?? []
-      const signature = values.length + '|' + values[0]?.[0] + '|' + values.at(-1)?.join(',')
+      const signature = signatures[n]
       if (n && !structural && drawn.get(key) === signature) return []
       drawn.set(key, signature)
       return [
@@ -312,7 +456,7 @@ export function canvas(
           ...config?.series[n],
           id: key === 'close' ? style : key,
           data: values,
-          ...(key === 'candle' ? { barWidth: Math.max(1, (host.clientWidth - plotLeft - plotRight) * data.seconds * 1000 / span * 0.8) } : {}),
+          ...(key === 'candle' ? { barWidth: candleWidth() } : {}),
           ...(n === 0
             ? {
                 markLine: {
@@ -345,18 +489,18 @@ export function canvas(
             renderItem: (params: { coordSys: { y: number; height: number } }, api: {
               value: (dimension: number) => number; coord: (point: number[]) => number[]
             }) => {
-              const [x] = api.coord([api.value(0), api.value(1)])
+              const [raw] = api.coord([api.value(0), api.value(1)])
+              const x = mobile ? Math.floor(raw) + 0.5 : raw
               const bottom = params.coordSys.y + params.coordSys.height
               return { type: 'line', shape: { x1: x, x2: x, y1: params.coordSys.y, y2: bottom },
                 style: { stroke: ink, opacity: 0.8, lineWidth: 1, lineDash: [4, 3] } }
             }
           } : {}),
-          data: [[mobile ? lastTickTime ?? bar.t : bar.t, bar.c]]
+          data: [[guideTime, bar.c]]
         }],
         dataZoom: [{
           ...config?.dataZoom[0],
-          startValue: start,
-          endValue: end
+          ...(hold ? {} : { startValue: start, endValue: end })
         }],
         graphic: trends.map(([a, b], index) => {
           const [x1, y1] = chart.convertToPixel({ gridIndex: 0 }, a) as Point
@@ -378,7 +522,6 @@ export function canvas(
     )
     structural = false
   }
-  const timer = window.setInterval(flush, 100)
   // Let the drawer slide at display refresh rate while batching expensive chart layouts.
   let resizeTimer = 0
   const resize = new ResizeObserver(() => {
@@ -387,7 +530,7 @@ export function canvas(
       resizeTimer = 0
       if (chart.getWidth() === host.clientWidth && chart.getHeight() === host.clientHeight) return
       chart.resize()
-      dirty = true
+      invalidate()
     }, 32)
   })
   resize.observe(host)
@@ -409,12 +552,13 @@ export function canvas(
         })
       }
       previous = price
-      dirty = true
+      invalidate()
     },
     settings(s: Style, i: Indicator[]) {
       style = s
       indicators = i
-      structural = dirty = true
+      structural = true
+      invalidate()
     },
     tool(value: string) {
       tool = value
@@ -426,18 +570,23 @@ export function canvas(
     },
     clear() {
       alarms = []
-      dirty = true
+      invalidate()
     },
     live() {
-      liveEnd = undefined
+      const from = follow ? liveEnd : last
       centerTarget = undefined
       follow = true
-      onHistory(false)
-      dirty = true
+      if (mobile && from !== undefined) {
+        span = windowSpan()
+        liveEnd = from
+        slide = { from, to: whole(data.bars.at(-1)!.t + span * restRoom), t0: performance.now() }
+      } else liveEnd = undefined
+      reportOffscreen(undefined, undefined)
+      invalidate()
     },
     trades(next: Prediction[]) {
       trades = next
-      dirty = true
+      invalidate()
     },
     result(t: Prediction) {
       if (t.exit === null || !t.exitSecond || !chart.getOption()) return
@@ -458,7 +607,9 @@ export function canvas(
     dispose() {
       gestures.abort()
       cancelAnimationFrame(pinchFrame)
-      clearInterval(timer)
+      cancelAnimationFrame(frame)
+      stopFling()
+      window.clearTimeout(settle)
       resize.disconnect()
       window.clearTimeout(resizeTimer)
       void audio?.close()

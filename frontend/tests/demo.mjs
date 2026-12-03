@@ -339,6 +339,53 @@ try {
     await checkActions()
   }
   await page.setViewportSize({ width: 390, height: 840 })
+  await page.locator('[data-connection="Live"]').waitFor()
+  const chartView = () => page.locator('.chart-canvas').evaluate(host => host.dataset.view.split(',').map(Number))
+  const goLive = page.getByRole('button', { name: 'Go to live' })
+  await page.waitForFunction(() => document.querySelector('.chart-canvas').dataset.view)
+  assert.equal(await goLive.count(), 0)
+  {
+    // Quotes must never move the visible window; only one recentering slide may happen in the sample.
+    await page.waitForTimeout(1500)
+    let [from, to] = await chartView(), moves = 0
+    const width = to - from
+    for (let i = 0; i < 32; i++) {
+      await page.waitForTimeout(250)
+      const [nextFrom, nextTo] = await chartView()
+      if (nextFrom !== from) moves++
+      assert.ok(Math.abs(nextTo - nextFrom - width) <= 1, 'visible time span changed without a gesture')
+      assert.ok(nextFrom >= from, 'mobile chart moved history backwards')
+      from = nextFrom
+    }
+    assert.ok(moves <= 3, 'mobile chart window moved on ' + moves + ' of 32 samples')
+    const box = await page.locator('.chart-canvas').boundingBox()
+    const y = box.y + box.height * 0.4
+    const [before] = await chartView()
+    await page.mouse.move(box.x + 40, y)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width - 20, y, { steps: 20 })
+    await page.mouse.up()
+    await page.mouse.move(box.x + 40, y)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width - 20, y, { steps: 20 })
+    await page.mouse.up()
+    await goLive.waitFor()
+    for (let settled = 0, last; settled < 3;) {
+      await page.waitForTimeout(300)
+      const [now] = await chartView()
+      settled = now === last ? settled + 1 : 0
+      last = now
+    }
+    const [scrolled] = await chartView()
+    assert.ok(scrolled < before, 'dragging did not move the chart back in time')
+    await page.waitForTimeout(1500)
+    assert.equal((await chartView())[0], scrolled, 'history moved while scrolled away')
+    await goLive.click()
+    await page.waitForFunction(() => !document.querySelector('.go-live'))
+    await page.waitForTimeout(600)
+    const [latestFrom, latestTo] = await chartView()
+    assert.ok(latestFrom > scrolled && Math.abs(latestTo - latestFrom - width) <= 1, 'live button did not return to the latest candle')
+  }
   await tab('Home').click()
   await page.getByRole('button', { name: 'Wallet activity' }).click()
   await page.getByRole('cell', { name: 'Opening balance' }).waitFor()

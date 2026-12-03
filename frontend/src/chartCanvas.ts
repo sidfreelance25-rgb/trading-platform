@@ -94,11 +94,20 @@ export function canvas(
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   let slide: { from: number; to: number; t0: number } | undefined
   let pressed = false, zoomed = false, pushedSpan = 0
+  // ECharts owns the window while the user drags or pinches; pushing our copy back would snap it to a stale value.
+  let touched = -Infinity, settle = 0
+  let fling = 0
+  const samples: { t: number; centre: number; width: number }[] = []
   let offscreen: boolean | undefined
   let frame = 0, lastFlush = 0
   function invalidate() {
     dirty = true
     if (!frame) frame = requestAnimationFrame(tick)
+  }
+  function publish(from: number | undefined, to: number | undefined) {
+    if (from === undefined || to === undefined) return
+    const view = Math.round(from) + ',' + Math.round(to)
+    if (host.dataset.view !== view) host.dataset.view = view
   }
   function reportOffscreen(from: number | undefined, to: number | undefined) {
     const bar = data.bars.at(-1)
@@ -120,13 +129,57 @@ export function canvas(
     centerTarget = undefined
     slide = undefined
     reportOffscreen(first, last)
+    publish(first, last)
     if (!follow && first <= data.bars[0].t + data.seconds * 3000) loadEarlier()
-    invalidate()
+    touched = performance.now()
+    if (pressed) {
+      samples.push({ t: touched, centre: (first + last) / 2, width: last - first })
+      if (samples.length > 12) samples.shift()
+    }
+    window.clearTimeout(settle)
+    settle = window.setTimeout(invalidate, 220)
+    if (trends.length) invalidate()
   })
-  function pressStart() { pressed = true }
-  function pressEnd() {
+  function stopFling() {
+    cancelAnimationFrame(fling)
+    fling = 0
+  }
+  // Carry a finger flick on as a decaying glide so a drag does not stop dead on release.
+  function startFling() {
+    const now = performance.now()
+    const recent = samples.filter((sample) => now - sample.t < 90)
+    samples.length = 0
+    if (!mobile || reducedMotion.matches || recent.length < 3 || first === undefined || last === undefined) return
+    const a = recent[0], b = recent[recent.length - 1]
+    if (b.t <= a.t || Math.abs(b.width - a.width) > a.width * 0.004) return
+    const unit = (last - first) / plotWidth()
+    let velocity = (b.centre - a.centre) / (b.t - a.t)
+    if (Math.abs(velocity) / unit < 0.15) return
+    let from = first, to = last, previous = now
+    const lowest = Math.min(data.bars[0].t, first), highest = data.bars.at(-1)!.t + (last - first) * 0.46
+    const step = (time: number) => {
+      const dt = Math.min(48, time - previous)
+      previous = time
+      velocity *= Math.exp(-dt / 325)
+      let shift = velocity * dt
+      if (from + shift < lowest) { shift = lowest - from; velocity = 0 }
+      if (to + shift > highest) { shift = highest - to; velocity = 0 }
+      from += shift
+      to += shift
+      chart.dispatchAction({ type: 'dataZoom', dataZoomIndex: 0, startValue: from, endValue: to })
+      fling = Math.abs(velocity) / unit < 0.02 ? 0 : requestAnimationFrame(step)
+    }
+    fling = requestAnimationFrame(step)
+  }
+  function pressStart() {
+    pressed = true
+    stopFling()
+    samples.length = 0
+  }
+  function pressEnd(event: Event) {
     if (!pressed) return
     pressed = false
+    if (event.type === 'pointerup') startFling()
     invalidate()
   }
   // Candle spacing is a whole number of CSS pixels, so every candle rounds the same way.
@@ -280,6 +333,7 @@ export function canvas(
         xAxisIndex: panes.map((_, n) => n),
         zoomOnMouseWheel: !mobile,
         moveOnMouseWheel: false,
+        ...(mobile ? { throttle: 0 } : {}),
         filterMode: 'weakFilter'
       }],
       series: keys.map((key) => {
@@ -366,6 +420,7 @@ export function canvas(
     const end = follow ? liveEnd : last
     const start = follow ? liveEnd! - span : first
     if (!slide) reportOffscreen(start, end)
+    publish(start, end)
     const config = structural ? layout() : undefined
     const active = trades.filter((t) => t.outcome === 'OPEN')
     const marks = active.map((t) => {
@@ -389,7 +444,8 @@ export function canvas(
       JSON.stringify(marks), alarms.join(), active.map((t) => t.id).join(), trends.length].join('|')
     pushedSpan = end! - start!
     if (!structural && next === viewSignature) return
-    viewSignature = next
+    const hold = !config && !slide && (pressed || performance.now() - touched < 200)
+    viewSignature = hold ? '' : next
     const series = keys.flatMap((key, n) => {
       const values = data.columns[key] ?? []
       const signature = signatures[n]
@@ -444,8 +500,7 @@ export function canvas(
         }],
         dataZoom: [{
           ...config?.dataZoom[0],
-          startValue: start,
-          endValue: end
+          ...(hold ? {} : { startValue: start, endValue: end })
         }],
         graphic: trends.map(([a, b], index) => {
           const [x1, y1] = chart.convertToPixel({ gridIndex: 0 }, a) as Point
@@ -553,6 +608,8 @@ export function canvas(
       gestures.abort()
       cancelAnimationFrame(pinchFrame)
       cancelAnimationFrame(frame)
+      stopFling()
+      window.clearTimeout(settle)
       resize.disconnect()
       window.clearTimeout(resizeTimer)
       void audio?.close()

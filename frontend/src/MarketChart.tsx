@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Check, X, ChartCandlestick, Activity, Pencil } from 'lucide-react'
 import {
   api,
@@ -23,6 +24,7 @@ type Props = {
   onClock: (offset: number) => void
   onStatus: (live: boolean) => void
   onQuote: (id: string, price: number) => void
+  analysis?: {host:HTMLElement | null; selected:string | null; select:(name:'Indicators'|'Drawing tools'|null)=>void}
   demo?: boolean
   light?: boolean
   feedUrl?: string
@@ -42,10 +44,21 @@ export function MarketChart({
   onQuote,
   demo,
   light,
-  feedUrl
+  feedUrl, analysis
 }: Props) {
   type Menu = 'Candle interval' | 'Chart style' | 'Indicators' | 'Drawing tools'
-  const [menu, setMenu] = useState<Menu | null>(null)
+  const [localMenu, setLocalMenu] = useState<Menu | null>(null)
+  const externalSide = analysis?.selected === 'Indicators' || analysis?.selected === 'Drawing tools'
+  const menu = externalSide ? analysis.selected as Menu : localMenu
+  function setMenu(next: Menu | null) {
+    if (analysis && (next === 'Indicators' || next === 'Drawing tools')) {
+      setLocalMenu(null)
+      analysis.select(next)
+    } else {
+      if (externalSide) analysis?.select(null)
+      setLocalMenu(next)
+    }
+  }
   const [panelTitle, setPanelTitle] = useState<'Indicators' | 'Drawing tools'>('Indicators')
   const [search, setSearch] = useState('')
   const toolbar = useRef<HTMLDivElement>(null)
@@ -257,17 +270,9 @@ export function MarketChart({
       .forEach((t) => engine.current?.result(t))
     active.current = new Set(current.filter((t) => t.outcome === 'OPEN').map((t) => t.id))
   }, [predictions, instrument.id, interval, light])
-  return (
-    <section
-      className="chart-panel panel ec-panel"
-      data-panel-open={side}
-      data-connection={status}
-      data-light={light}
-      aria-label="Market price chart"
-    >
-      <div className="ec-analysis-slot" inert={!side} aria-hidden={!side}>
+  const analysisContent = (
       <aside className="ec-analysis" aria-label={panelTitle}>
-        <div className="ec-analysis-head"><strong>{panelTitle}</strong><button aria-label="Close panel" onClick={() => setMenu(null)}><X size={18}/></button></div>
+        {!analysis && <div className="ec-analysis-head"><strong>{panelTitle}</strong><button aria-label="Close panel" onClick={() => setMenu(null)}><X size={18}/></button></div>}
         {panelTitle === 'Indicators' ? <>
           <input type="search" aria-label="Search indicators" placeholder="Search indicators" value={search} onChange={e=>setSearch(e.target.value)}/>
           {overlays.filter(i=>i.toLowerCase().includes(search.trim().toLowerCase())).map(i=><label key={i}>
@@ -280,6 +285,17 @@ export function MarketChart({
           <button onClick={()=>engine.current?.clear()}>Clear alarms</button>
         </>}
       </aside>
+  )
+  return (
+    <section
+      className="chart-panel panel ec-panel"
+      data-panel-open={side && !analysis}
+      data-connection={status}
+      data-light={light}
+      aria-label="Market price chart"
+    >
+      <div className="ec-analysis-slot" inert={!side} aria-hidden={!side}>
+      {analysis ? (side && analysis.host && createPortal(analysisContent, analysis.host)) : analysisContent}
       </div>
       <div className="ec-stage">
         <div className="chart-canvas" ref={host} />

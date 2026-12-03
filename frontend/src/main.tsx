@@ -4,7 +4,7 @@ import '@fontsource/roboto/latin-300.css'
 import '@fontsource/roboto/latin-400.css'
 import '@fontsource/roboto/latin-500.css'
 import '@fontsource/roboto/latin-700.css'
-import { Activity, ArrowDownRight, ArrowUpRight, CircleHelp, ChartCandlestick, History, ShieldCheck, Info, Settings, UserRound, LogOut, Wallet } from 'lucide-react'
+import { Activity, ArrowDownRight, ArrowUpRight, CircleHelp, ChartCandlestick, History, Info, LayoutGrid, ArrowUpDown, Flame, ShoppingBag, X, UserRound, Wallet } from 'lucide-react'
 import { AdminPage } from './AdminPage'
 import { FundingPage } from './FundingPage'
 import { AccountSessions } from './Operations'
@@ -15,6 +15,12 @@ import { Landing, Brand, AuthPage, Profile, DemoButton } from './Pages'
 import './styles.css'
 import './workspace.css'
 import './theme.css'
+import './navigator.css'
+import { HomePanel, TradesPanel, FundedPanel, HelpPanel, type QueuedOrder } from './NavigatorPanels'
+import { MarketPicker } from './MarketPicker'
+const sections = [['Home',LayoutGrid],['Trades',ArrowUpDown],['Funded',Flame],['Market',ShoppingBag],['Help',CircleHelp]] as const
+type Drawer = typeof sections[number][0] | 'Indicators' | 'Drawing tools'
+
 
 const minDuration = 5
 const maxDuration = 60
@@ -27,6 +33,35 @@ function App() {
   const [predictions, setPredictions] = useState<Prediction[]>([])
   const [ledger, setLedger] = useState<LedgerEntry[]>([])
   const [tab, setTab] = useState<'trade' | 'info' | 'positions' | 'wallet' | 'security'>(new URLSearchParams(location.search).get('section') === 'wallet' ? 'wallet' : 'trade')
+  const [desktop,setDesktop] = useState(()=>matchMedia('(min-width:701px)').matches)
+  const [tradeSection,setTradeSection] = useState('Active')
+  const [drawer,setDrawer] = useState<Drawer|null>(null)
+  const [lastDrawer,setLastDrawer] = useState<Drawer>('Home')
+  const [analysisHost,setAnalysisHost] = useState<HTMLDivElement|null>(null)
+  const rail = useRef<HTMLElement>(null)
+  function showDrawer(next: Drawer|null) {
+    if (next === 'Trades') setTradeSection('Active')
+    if(next) {setLastDrawer(next);setTab('trade')}
+    setDrawer(next)
+  }
+  function closeDrawer() {
+    const trigger = rail.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]') ?? document.querySelector<HTMLButtonElement>('.ec-control[aria-expanded="true"]')
+    setDrawer(null)
+    trigger?.focus()
+  }
+  useEffect(()=>{
+    const query = matchMedia('(min-width:701px)')
+    function resize() {setDesktop(query.matches);setDrawer(null)}
+    query.addEventListener('change',resize)
+    return ()=>query.removeEventListener('change',resize)
+  },[])
+  useEffect(()=>{
+    if(!drawer)return
+    function escape(e:KeyboardEvent) {if(e.key==='Escape' && !document.querySelector('dialog[open]'))closeDrawer()}
+    document.addEventListener('keydown',escape)
+    return ()=>document.removeEventListener('keydown',escape)
+  },[drawer])
+  function accountPage(section:'wallet'|'security') {setDrawer(null);setTab(section)}
   const [duration, setDuration] = useState(minDuration)
   const [stake, setStake] = useState('25')
   const [orderMode, setOrderMode] = useState<'instant'|'price'|'time'>('instant')
@@ -37,7 +72,7 @@ function App() {
   const targetInput = useRef<HTMLInputElement>(null)
   const offset = useRef(0)
   const targetText = orderMode === 'time' ? timeDraft : priceDraft?.value ?? ''
-  const [orders,setOrders] = useState<{id:number; instrument:string; mode:string; target:number; status:string; reason:string; tradeId:number|null}[]>([])
+  const [orders,setOrders] = useState<QueuedOrder[]>([])
   const [orderRefresh,refreshOrders] = useState(0)
   const orderTarget = orderMode === 'time' ? Date.parse(targetText)/1000 : Math.round(Number(targetText)*100000)
   const validTarget = orderMode === 'instant' || (Number.isSafeInteger(orderTarget) && orderTarget > (orderMode === 'time' ? (Date.now() + offset.current)/1000 : 0))
@@ -232,20 +267,25 @@ function App() {
     }
   }
 
+  async function cancelOrder(id:number) {
+    try {await api('/orders/'+id,{method:'DELETE'});refreshOrders(v=>v+1)} catch(error){setAccountError(errorText(error))}
+  }
+  function changeMarket(id:string) {if(id !== pair){setLive(false);setMarketId(id)}}
   const openCount = predictions.filter(item => item.outcome === 'OPEN').length
   const canSubmit = Boolean(market?.enabled && live && validStake && validTarget && (orderMode !== 'price' || priceDraft?.pair === pair) && !busy && (!account || account.balance >= minor))
 
   return (
-    <div className="trade-screen">
+    <div className="trade-screen" data-drawer={Boolean(drawer)}>
       <header className="topbar">
         <Brand/><nav className="mode-tabs" aria-label="Trading mode"><span aria-current="true">Fixed Time</span></nav>
         <div className="account-tools">
           {account ? <>
-            <div className="balance"><Wallet size={17} /><span><small>{account?.email.endsWith('@guest.invalid') ? 'Demo balance' : 'Wallet balance'}</small><strong>{units(account.balance)}</strong></span></div>
+            <button className="balance" onClick={()=>accountPage('wallet')}><Wallet size={17} /><span><small>{account?.email.endsWith('@guest.invalid') ? 'Demo balance' : 'Wallet balance'}</small><strong>{units(account.balance)}</strong></span></button>
             <div className="funding-actions header-funding">
               <a className="primary-button" href="/wallet/deposit">Deposit</a>
               <a className="secondary-button" href="/wallet/withdraw">Withdrawal</a>
             </div>
+            {desktop && <details className="account-pop"><summary aria-label="Account menu"><UserRound size={19}/></summary><div><a href="/profile">My profile</a><button onClick={e=>{e.currentTarget.closest('details')!.open=false;accountPage('security')}}>Security</button><button onClick={()=>void signOut()}>Sign out</button></div></details>}
           </> : <>
             <button className="secondary-button" onClick={() => location.assign('/login')}>Sign in</button>
             <button className="primary-button" onClick={() => location.assign('/register')}>Create account</button><DemoButton/>
@@ -255,29 +295,28 @@ function App() {
 
       <main className="desk">
         <h1 className="sr-only">Trading terminal</h1>
-        <nav className="desk-rail" aria-label="Workspace sections">
-          {([
-            ['trade', 'Trade', ChartCandlestick],
-            ['positions', 'Trades', History],
-            ['wallet', 'Wallet activity', Wallet],
-            ['info', 'Pair info', Info],
-            ['security', 'Security', ShieldCheck],
-          ] as const).filter(([key]) => key !== 'security' || account)
-            .map(([key, label, Icon]) => <button key={key} className={key === 'security' ? 'rail-desktop-only' : undefined} aria-pressed={tab === key} onClick={() => setTab(key)}>
-              <Icon size={19}/><span className={key === 'wallet' || key === 'positions' ? 'rail-desktop-only' : undefined}>{label}</span>
-              {key === 'wallet' && <span className="rail-mobile-only">Wallet</span>}
-              {key === 'positions' && <span className="rail-mobile-only">Trade history</span>}
-            </button>)}
-          {account?.role === 'admin' && <a className="rail-desktop-only" href="/admin"><Settings size={19}/><span>Administration</span></a>}
-          <a className={account ? 'rail-account-start' : 'rail-mobile-only rail-account-start'} href="/profile">
-            <UserRound size={19}/><span className="rail-desktop-only">My profile</span><span className="rail-mobile-only">Profile</span>
-          </a>
-          {account && <button className="rail-desktop-only" type="button" disabled={busy} onClick={() => void signOut()}><LogOut size={19}/><span>Sign out</span></button>}
-        </nav>
+        {desktop ? <>
+          <nav className="desktop-rail" ref={rail} aria-label="Workspace sections"><Brand/>
+            {sections.map(([name,Icon])=><button key={name} aria-pressed={drawer===name} aria-controls="workspace-drawer" onClick={()=>showDrawer(drawer===name?null:name)}><Icon size={21}/>{name}</button>)}
+          </nav>
+          <aside id="workspace-drawer" className="drawer-slot" aria-label={lastDrawer} inert={!drawer} aria-hidden={!drawer}><div className="drawer-surface">
+            <header><h2>{lastDrawer}</h2><button aria-label="Close workspace panel" onClick={closeDrawer}><X size={19}/></button></header>
+            <div className="drawer-body">
+            {lastDrawer==='Home' && <HomePanel key={email||'visitor'} account={account} trades={account?predictions:[]}/>}
+            {lastDrawer==='Trades' && (account ? <TradesPanel section={tradeSection} select={setTradeSection} trades={predictions} orders={orders} cancel={cancelOrder} explore={()=>showDrawer('Market')} offset={offset.current}/> : <><p>Sign in to view your trades and orders.</p><a href="/login">Sign in</a><button onClick={()=>showDrawer('Market')}>Explore assets</button></>)}
+            {lastDrawer==='Funded' && <FundedPanel/>}
+            {lastDrawer==='Market' && (market ? <MarketPicker key={email||'visitor'} inline owner={email||'visitor'} instrument={market} markets={markets} choose={id=>{changeMarket(id);closeDrawer()}}/> : <p>{marketError || 'Loading markets…'}</p>)}
+            {lastDrawer==='Help' && <HelpPanel/>}
+            <div ref={setAnalysisHost}/>
+            </div></div></aside>
+        </> : <nav className="desk-rail" aria-label="Workspace sections">
+          {([['trade','Trade',ChartCandlestick],['positions','Trade history',History],['wallet','Wallet',Wallet],['info','Pair info',Info]] as const).map(([key,label,Icon])=><button key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}><Icon size={19}/>{label}</button>)}
+          <a href="/profile"><UserRound size={19}/>Profile</a>
+        </nav>}
         <div className="terminal" hidden={tab !== 'trade'}>
           <div className="chart-column">
           {market ? <Suspense fallback={<p>Loading chart…</p>}><MarketChart pinOwner={account?.email ?? "visitor"} instrument={market} markets={markets} predictions={account ? predictions : []}
-            onMarketChange={id => { setLive(false); setMarketId(id) }} onStatus={setLive} onClock={onClock} onQuote={onQuote} /></Suspense> :
+            analysis={desktop ? {host:analysisHost,selected:drawer,select:showDrawer}:undefined} onMarketChange={changeMarket} onStatus={setLive} onClock={onClock} onQuote={onQuote} /></Suspense> :
             <section className="panel market-empty"><p role="status">{marketError || 'Loading markets…'}</p>
               {marketError && <button className="secondary-button" onClick={() => void loadMarkets()}>Retry</button>}
             </section>}
@@ -326,7 +365,10 @@ function App() {
             </div>
             <div className="ticket-estimate"><div className="quote"><span>Potential profit</span><strong className="positive">+{units(possibleProfit)}</strong></div>
             <div className="quote fee"><span>Payout rate</span><span>{market ? (market.payoutBps / 100) + '%' : '—'}</span></div></div>
-            {account && <RecentTrades predictions={predictions} onViewAll={() => setTab('positions')} />}
+            {account && <RecentTrades predictions={predictions} onViewAll={() => {
+              if (desktop) {showDrawer('Trades');setTradeSection('History')}
+              else setTab('positions')
+            }} />}
             <div className="trade-help" role="status" hidden={canSubmit && Boolean(account)}><CircleHelp size={15} />
               <span>{busy ? 'Submitting prediction…' : !market?.enabled ? 'This market is unavailable.' : !live ? 'Waiting for live prices.' :
                 !validStake ? 'Enter an amount between 1 and 1,000 units.' : account && account.balance < minor ? 'Insufficient virtual balance.' :
@@ -338,6 +380,7 @@ function App() {
 
         {accountError && <p role="alert" className="negative">{accountError}</p>}
         <section className="panel history-panel" hidden={tab === 'trade'}>
+          {desktop && <button className="secondary-button" onClick={()=>setTab('trade')}>Back to chart</button>}
           <h2>{{trade: '', info: 'Pair information', positions: 'Trades', wallet: 'Wallet activity', security: 'Security'}[tab]}</h2>
           {tab === 'info' ? <div className="pair-detail"><h3>{market?.name || 'Loading market…'}</h3>
             <p>Synthetic OTC prices update every second. Up predicts a higher expiry price and Down predicts a lower one.</p>

@@ -183,3 +183,24 @@
 .ec-pair { left: 8px; }
 .ec-stage .go-live { top: auto; bottom: 8px; }
 .ec-stage .ec-notice { top: 48px; }
+.go-live-icon { display: none; }
+@media (max-width: 700px) {
+  .ec-stage .go-live {
+    top: auto; left: auto; right: 58px; bottom: 44px;
+    display: grid; place-items: center; width: 40px; height: 40px; padding: 0;
+    border-radius: 50%; border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+    color: var(--plot-ink);
+    background: color-mix(in srgb, var(--plot-bg) 72%, transparent);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    box-shadow: 0 2px 10px #0006;
+    animation: go-live-in 160ms ease-out;
+  }
+  .ec-stage .go-live:active { color: var(--plot-up); }
+  .ec-stage .go-live-icon { display: block; }
+  .ec-stage .go-live-label {
+    position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap;
+  }
+}
+@keyframes go-live-in { from { opacity: 0; transform: scale(.85); } }
+@media (prefers-reduced-motion: reduce) { .ec-stage .go-live { animation: none; } }

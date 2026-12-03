@@ -101,13 +101,16 @@ func parseID(value string) (int64, error) {
 }
 
 type customer struct {
-	ID         int64  `json:"id"`
-	Email      string `json:"email"`
-	Role       string `json:"role"`
-	Balance    int64  `json:"balance"`
-	Suspended  bool   `json:"suspended"`
-	Deleted    bool   `json:"deleted"`
-	Reconciled bool   `json:"reconciled"`
+	ID         int64      `json:"id"`
+	Email      string     `json:"email"`
+	Role       string     `json:"role"`
+	Balance    int64      `json:"balance"`
+	Suspended  bool       `json:"suspended"`
+	Deleted    bool       `json:"deleted"`
+	Reconciled bool       `json:"reconciled"`
+	Name       string     `json:"name"`
+	Joined     *time.Time `json:"joined"`
+	Trades     int64      `json:"trades"`
 }
 
 func (s *Service) customers(w http.ResponseWriter, r *http.Request) error {
@@ -132,7 +135,9 @@ func (s *Service) customers(w http.ResponseWriter, r *http.Request) error {
 		return problem(400, "Invalid search or account status.")
 	}
 	rows, err := s.db.Query(r.Context(), `SELECT a.id,a.email,a.role,a.balance,a.suspended,a.deleted_at IS NOT NULL,
-		a.balance=(SELECT COALESCE(sum(l.delta),0) FROM simulator.ledger l WHERE l.account_id=a.id)
+		a.balance=(SELECT COALESCE(sum(l.delta),0) FROM simulator.ledger l WHERE l.account_id=a.id),
+		a.name,(SELECT l.created_at FROM simulator.ledger l WHERE l.account_id=a.id AND l.version=1),
+		(SELECT count(*) FROM simulator.predictions p WHERE p.account_id=a.id)
 		FROM simulator.accounts a WHERE a.role='user' AND a.id>$1
 		AND ($2='' OR strpos(a.email,lower($2))>0 OR a.id::text=$2)
 		AND ($3='' OR $3='active' AND NOT a.suspended AND a.deleted_at IS NULL OR $3='suspended' AND a.suspended AND a.deleted_at IS NULL OR $3='deleted' AND a.deleted_at IS NOT NULL)
@@ -239,23 +244,5 @@ func (s *Service) customerAudit(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	writeJSON(w, 200, items)
-	return nil
-}
-
-func (s *Service) overview(w http.ResponseWriter, r *http.Request) error {
-	if _, err := s.admin(r); err != nil {
-		return err
-	}
-	var customers, suspended, open, overdue int64
-	err := s.db.QueryRow(r.Context(), `SELECT
-		(SELECT count(*) FROM simulator.accounts WHERE role='user'),
-		(SELECT count(*) FROM simulator.accounts WHERE role='user' AND suspended AND deleted_at IS NULL),
-		(SELECT count(*) FROM simulator.predictions WHERE outcome='OPEN'),
-		(SELECT count(*) FROM simulator.predictions WHERE outcome='OPEN' AND expires_at < now()-interval '2 seconds')`).
-		Scan(&customers, &suspended, &open, &overdue)
-	if err != nil {
-		return err
-	}
-	writeJSON(w, 200, map[string]int64{"customers": customers, "suspended": suspended, "openTrades": open, "overdueTrades": overdue, "activeSockets": int64(len(s.wsSlots))})
 	return nil
 }

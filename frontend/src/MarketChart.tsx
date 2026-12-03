@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, X, ChartCandlestick, Activity, Pencil, ChevronDown, Info } from 'lucide-react'
+import { Check, X, ChartCandlestick, Activity, Pencil, Ellipsis, BriefcaseBusiness } from 'lucide-react'
 import {
   api,
   pricePrecision,
@@ -24,8 +24,7 @@ type Props = {
   onClock: (offset: number) => void
   onStatus: (live: boolean) => void
   onQuote: (id: string, price: number) => void
-  onMarketOpen?: () => void
-  onPairInfo?: () => void
+  mobileHistory?: ReactNode
   analysis?: {host:HTMLElement | null; selected:string | null; select:(name:'Indicators'|'Drawing tools'|null)=>void}
   demo?: boolean
   light?: boolean
@@ -46,7 +45,7 @@ export function MarketChart({
   onQuote,
   demo,
   light,
-  feedUrl, analysis, onMarketOpen, onPairInfo
+  feedUrl, analysis, mobileHistory
 }: Props) {
   type Menu = 'Candle interval' | 'Chart style' | 'Indicators' | 'Drawing tools'
   const [localMenu, setLocalMenu] = useState<Menu | null>(null)
@@ -64,6 +63,10 @@ export function MarketChart({
   const [panelTitle, setPanelTitle] = useState<'Indicators' | 'Drawing tools'>('Indicators')
   const [search, setSearch] = useState('')
   const toolbar = useRef<HTMLDivElement>(null)
+  const [overlay, setOverlay] = useState<'tools' | 'history' | null>(null)
+  const sheet = useRef<HTMLElement>(null)
+  const toggle = useRef<HTMLButtonElement>(null)
+  const historyToggle = useRef<HTMLButtonElement>(null)
   const side = menu === 'Indicators' || menu === 'Drawing tools'
   function toggleMenu(next: Menu) {
     if (next === 'Indicators' || next === 'Drawing tools') setPanelTitle(next)
@@ -71,20 +74,24 @@ export function MarketChart({
     setSearch('')
   }
   useEffect(() => {
-    if (!menu) return
+    if (!menu && !overlay) return
     function closeOutside(event: PointerEvent) {
-      if (!side && !toolbar.current?.contains(event.target as Node)) setMenu(null)
+      if (toolbar.current?.contains(event.target as Node) || sheet.current?.contains(event.target as Node)) return
+      if (overlay || !side) { setOverlay(null); setMenu(null) }
     }
     function escape(event: KeyboardEvent) {
       if (event.key === 'Escape') {
-        toolbar.current?.querySelector<HTMLButtonElement>('[aria-expanded="true"]')?.focus()
+        if (overlay) {
+          (overlay === 'tools' ? toggle : historyToggle).current?.focus()
+          setOverlay(null)
+        } else toolbar.current?.querySelector<HTMLButtonElement>('[aria-expanded="true"]')?.focus()
         setMenu(null)
       }
     }
     document.addEventListener('pointerdown', closeOutside)
     document.addEventListener('keydown', escape)
     return () => { document.removeEventListener('pointerdown', closeOutside); document.removeEventListener('keydown', escape) }
-  }, [menu, side])
+  }, [menu, side, overlay])
   const host = useRef<HTMLDivElement>(null)
   const engine = useRef<ReturnType<typeof canvas> | null>(null)
   const [interval, setInterval] = useState(5),
@@ -291,24 +298,19 @@ export function MarketChart({
   return (
     <section
       className="chart-panel panel ec-panel"
-      data-panel-open={side && !analysis}
+      data-panel-open={side && !analysis && !mobileHistory}
       data-connection={status}
       data-light={light}
       aria-label="Market price chart"
     >
       <div className="ec-analysis-slot" inert={!side} aria-hidden={!side}>
-      {analysis ? (side && analysis.host && createPortal(analysisContent, analysis.host)) : analysisContent}
+      {analysis ? (side && analysis.host && createPortal(analysisContent, analysis.host)) : !mobileHistory && analysisContent}
       </div>
       <div className="ec-stage">
         <div className="chart-canvas" ref={host} />
-        <div className="ec-pair">
-          {onMarketOpen ? <>
-            <button type="button" className="market-trigger" onClick={onMarketOpen} aria-label={`Choose pair, ${instrument.name}`}>
-              <span>{instrument.name}</span><ChevronDown size={14}/>
-            </button>
-            <button type="button" className="ec-control" aria-label="Pair information" onClick={onPairInfo}><Info size={17}/></button>
-          </> : <MarketPicker key={pinOwner} owner={pinOwner} instrument={instrument} markets={markets} choose={onMarketChange}/>}
-        </div>
+        {!mobileHistory && <div className="ec-pair">
+          <MarketPicker key={pinOwner} owner={pinOwner} instrument={instrument} markets={markets} choose={onMarketChange}/>
+        </div>}
         {back && (
           <button className="go-live" onClick={() => engine.current?.live()}>
             Go to live
@@ -320,11 +322,18 @@ export function MarketChart({
           </button>
         )}
         <div ref={toolbar} className="ec-controls" role="group" aria-label="Chart controls">
-          {(['Candle interval','Chart style','Indicators','Drawing tools'] as const).map((name,n)=>
+          {mobileHistory && <>
+            <button className="ec-control" ref={toggle} aria-label="Chart tools" aria-expanded={overlay==='tools'}
+              onClick={()=>{setMenu(null);setOverlay(overlay==='tools' ? null : 'tools')}}><Ellipsis size={20}/></button>
+            {overlay!=='tools' && <button className="ec-control" ref={historyToggle} aria-label="Recent trades" aria-expanded={overlay==='history'}
+              onClick={()=>setOverlay(overlay==='history' ? null : 'history')}><BriefcaseBusiness size={18}/></button>}
+          </>}
+          {(!mobileHistory || overlay==='tools') && (['Candle interval','Chart style','Indicators','Drawing tools'] as const).map((name,n)=>
             <button key={name} className="ec-control" title={name} aria-label={name} aria-expanded={menu===name}
               onClick={()=>toggleMenu(name)}>{[
                 interval<60?interval+'s':interval/60+'m', <ChartCandlestick size={17}/>, <Activity size={17}/>, <Pencil size={16}/>
               ][n]}</button>)}
+          {mobileHistory && side && overlay==='tools' && <div className="ec-tool-options">{analysisContent}</div>}
           {menu && !side && <div className="ec-popup" role="group" aria-label={menu+' options'}>
             <strong>{menu==='Chart style'?'Chart type':menu}</strong>
             {(menu==='Candle interval'?[5,15,30,60,300]:['Line','Area','Candlestick'] as Style[]).map(value=>{
@@ -337,6 +346,11 @@ export function MarketChart({
             })}
           </div>}
         </div>
+        {mobileHistory && <aside ref={sheet} className="ec-history-sheet" aria-label="Recent trade history"
+          aria-hidden={overlay!=='history'} inert={overlay!=='history'}>
+          <button className="ec-history-close" aria-label="Close recent trades" onClick={()=>{setOverlay(null);historyToggle.current?.focus()}}><X size={17}/></button>
+          {mobileHistory}
+        </aside>}
       </div>
     </section>
   )

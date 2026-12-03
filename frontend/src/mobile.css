@@ -90,20 +90,28 @@
 
   .trade-screen .ec-panel { position: relative; grid-template-columns: minmax(0, 1fr); }
   .trade-screen .ec-stage { grid-area: 1 / 1; }
-  .trade-screen .ec-analysis-slot { position: absolute; }
-  .trade-screen .ec-panel[data-panel-open=true] > .ec-analysis-slot {
-    position: absolute; inset: 44px 0 0; width: 100%; z-index: 4;
+  .trade-screen .terminal .chart-column { grid-template-rows: auto minmax(0,1fr); }
+  .mobile-chart-header { display: flex; justify-content: space-between; align-items: center; padding: 3px 7px; background: var(--surface-basement); }
+  .mobile-chart-header .balance { display: inline-flex; gap: 6px; align-items: center; }
+  .mobile-chart-header .primary-button { padding: 5px 12px; min-height: 32px; }
+  .trade-screen .ec-stage .chart-canvas { inset: 0; height: 100%; }
+  .trade-screen .ec-controls { inset: 4px auto auto 4px; gap: 3px; grid-auto-flow: row; background: transparent; border: 0; backdrop-filter: none; }
+  .trade-screen .ec-controls .ec-control { width: 42px; height: 42px; border-radius: 8px; background: var(--control-bg); color: var(--contrast-primary); }
+  .trade-screen .ec-controls .ec-control[aria-expanded=true] { background: var(--control-bg-active); color: var(--accent-text); }
+  .trade-screen .ec-popup, .ec-tool-options { position: absolute; inset: 0 auto auto calc(100% + 4px); max-height: calc(100cqh - 8px); overflow: auto; }
+  .ec-tool-options { width: min(230px, calc(100cqw - 56px)); }
+  .trade-screen .ec-tool-options .ec-analysis { width: 100%; height: auto; transform: none; border-radius: 8px; }
+  .trade-screen .ec-stage .ec-notice { left: 52px; }
+  .ec-history-sheet {
+    position: absolute; inset: auto 0 0; z-index: 3; max-height: 58%; overflow: auto; overscroll-behavior: contain;
+    padding: 8px 12px; color: var(--contrast-primary); background: var(--surface-canvas);
+    border-top: 1px solid var(--line); border-radius: 12px 12px 0 0;
+    transform: translateY(0); visibility: visible; transition: transform .23s ease-out, visibility 0s;
   }
-  .trade-screen .ec-analysis { width: 100%; border-radius: 0; }
-  .trade-screen .ec-stage .chart-canvas { inset: 44px 0 0; height: calc(100% - 44px); }
-  .trade-screen .ec-pair { top: 0; left: 0; right: 176px; display: flex; align-items: center; height: 44px; gap: 1px; padding-left: 3px; }
-  .trade-screen .market-trigger { flex: 1; min-width: 0; min-height: 44px; }
-  .trade-screen .market-trigger span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .trade-screen .market-trigger svg { flex: none; }
-  .trade-screen .ec-pair .ec-control { flex: 0 0 40px; min-height: 44px; }
-  .trade-screen .ec-controls { inset: 0 0 auto auto; grid-auto-flow: column; border: 0; }
-  .trade-screen .ec-controls .ec-control { width: 44px; height: 44px; }
-  .trade-screen .ec-popup { top: 44px; right: 0; bottom: auto; left: auto; max-height: calc(100cqh - 44px); }
+  .ec-history-sheet .recent-trades ul { max-height: none; overflow: visible; }
+  .ec-history-sheet[aria-hidden=true] { transform: translateY(100%); visibility: hidden; transition: transform .23s ease-in, visibility 0s .23s; }
+  .ec-history-close { float: right; display: grid; place-items: center; width: 36px; height: 36px; margin-left: 8px; background: var(--control-bg); border: 0; color: inherit; border-radius: 8px; }
+  @media (prefers-reduced-motion: reduce) { .ec-history-sheet, .ec-history-sheet[aria-hidden=true] { transition: none; } }
 
   .trade-screen .trade-panel, .trade-screen .trade-panel:has(.trigger-editor) {
     display: grid;
@@ -130,7 +138,6 @@
   .trade-screen .ticket-options > label { padding: 5px 6px; min-height: 36px; }
   .trigger-editor { grid-column: 1 / -1; }
   .trigger-field input:not([type=checkbox]) { font-size: 16px; }
-  .trade-screen .mobile-ticket-history { grid-column: 2; grid-row: 4; justify-self: end; font-size: .75rem; }
   .trade-screen .ticket-estimate { grid-column: 1 / -1; grid-row: 4; justify-self: start; padding: 0; }
   .trade-screen .ticket-estimate .quote { gap: 6px; }
   .trade-screen .trade-directions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-column: 1 / -1; grid-row: 5; }
@@ -152,7 +159,6 @@
   .trade-screen .trade-panel .ticket-control { grid-area: 2 / 2; }
   .trade-screen .ticket-options { grid-row: 1; grid-template-columns: 1fr; }
   .trade-screen .ticket-options > label { justify-self: end; gap: 6px; min-height: 26px; padding: 0 4px; }
-  .trade-screen .mobile-ticket-history { grid-row: 3; }
   .trade-screen .ticket-estimate { grid-row: 3; align-self: center; }
   .trade-screen .trade-directions { grid-row: 4; }
   .trade-screen .ticket-estimate .fee { display: none; }
@@ -165,7 +171,23 @@
   .expiry-options button[aria-pressed=true] { background: var(--control-bg-active); color: var(--accent-text); }
 }
 @media (max-width:700px) {
-  .trade-screen .mobile-ticket-history { grid-area: 1 / 1; justify-self: start; align-self: start; min-height: 28px; z-index: 1; }
   .trade-screen .ticket-estimate { justify-self: stretch; }
   .trade-screen .ticket-estimate .quote { display: flex; justify-content: space-between; }
+}
+
+@media (max-width:700px) {
+  .mobile-ticket-pair { grid-area: 1 / 1; align-self: start; display: flex; min-width: 0; z-index: 1; }
+  .mobile-ticket-pair button { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 32px; padding: 3px 5px; border: 0; border-radius: 6px; background: var(--control-bg); color: inherit; font-size: .76rem; }
+  .mobile-ticket-pair button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .mobile-ticket-pair strong { color: var(--accent-text); }
+  .mobile-ticket-pair svg { flex-shrink: 0; }
+  .trade-screen .ticket-estimate .quote strong { font-size: .9rem; }
+}
+@media (min-width:550px) and (max-width:700px) and (max-height:450px) {
+  .trade-screen .terminal { grid-template: minmax(0,1fr) / minmax(0,1.2fr) minmax(0,1fr); }
+  .trade-screen .terminal .trade-panel { align-self: end; max-height: 100%; overflow-y: auto; }
+}
+@container (max-height:225px) {
+  .trade-screen .ec-controls:has([aria-label="Chart tools"][aria-expanded=true]) { grid-auto-flow: column; }
+  .trade-screen .ec-controls:has([aria-label="Chart tools"]) :is(.ec-popup,.ec-tool-options) { inset: 45px auto auto 0; max-height: calc(100cqh - 50px); }
 }

@@ -4,7 +4,7 @@ import '@fontsource/roboto/latin-300.css'
 import '@fontsource/roboto/latin-400.css'
 import '@fontsource/roboto/latin-500.css'
 import '@fontsource/roboto/latin-700.css'
-import { Activity, ArrowDownRight, ArrowUpRight, CircleHelp, ChartCandlestick, History, LayoutGrid, ArrowUpDown, Flame, ShoppingBag, X, ChevronLeft, UserRound, Wallet } from 'lucide-react'
+import { Activity, ArrowDownRight, ArrowUpRight, CircleHelp, ChartCandlestick, Info, ChevronDown, LayoutGrid, ArrowUpDown, Flame, ShoppingBag, X, ChevronLeft, UserRound, Wallet } from 'lucide-react'
 import { AdminPage } from './AdminPage'
 import { FundingPage } from './FundingPage'
 import { AccountSessions } from './Operations'
@@ -384,9 +384,17 @@ function App() {
         <div className="terminal" hidden={desktop && tab !== 'trade'}
           data-mobile-background={!desktop && (mobilePage || tab !== 'trade')} inert={!desktop && (mobilePage || tab !== 'trade')}>
           <div className="chart-column">
+          {!desktop && <header className="mobile-chart-header">
+            {account ? <button className="balance" aria-label="Wallet activity" onClick={()=>accountPage('wallet')}>
+              <Wallet size={16}/><small>{account.email.endsWith('@guest.invalid') ? 'Demo' : 'Balance'}</small>
+              <strong>{units(account.balance)}</strong>
+            </button> : <a href="/login">Sign in</a>}
+            <a className="primary-button" href="/wallet/deposit">Deposit</a>
+          </header>}
           {market ? <Suspense fallback={<p>Loading chart…</p>}><MarketChart pinOwner={account?.email ?? "visitor"} instrument={market} markets={markets} predictions={account ? predictions : []}
-            onMarketOpen={desktop ? undefined : () => showMobile('Market')}
-            onPairInfo={desktop ? undefined : () => setTab('info')}
+            mobileHistory={desktop ? undefined : account
+              ? <RecentTrades predictions={predictions} onViewAll={()=>{setTradeSection('History');showMobile('Trades')}}/>
+              : <p><a href="/login">Sign in</a> to view your recent trades.</p>}
             analysis={desktop ? {host:analysisHost,selected:drawer,select:showDrawer}:undefined} onMarketChange={changeMarket} onStatus={setLive} onClock={onClock} onQuote={onQuote} /></Suspense> :
             <section className="panel market-empty"><p role="status">{marketError || 'Loading markets…'}</p>
               {marketError && <button className="secondary-button" onClick={() => void loadMarkets()}>Retry</button>}
@@ -431,17 +439,20 @@ function App() {
                 {orderMode === 'time' && !validTarget && <small>Choose a future opening time.</small>}
               </div>}
             </div>
-            {!desktop && <button type="button" className="mobile-ticket-history text-button"
-              onClick={() => {setTradeSection('History');showMobile('Trades')}}><History size={16}/> History</button>}
+            {!desktop && market && <div className="mobile-ticket-pair">
+              <button type="button" aria-label={`Choose pair, ${market.name}`} onClick={()=>showMobile('Market')}>
+                <span>{market.name}</span><strong>{market.payoutBps / 100}%</strong><ChevronDown size={13}/>
+              </button>
+              <button type="button" aria-label="Pair information" onClick={()=>setTab('info')}><Info size={15}/></button>
+            </div>}
             <div className="trade-directions">
               <button className="direction up" disabled={!canSubmit} onClick={() => void place('UP')}><ArrowUpRight size={20} /> {desktop ? 'Order: Up' : 'Up'}</button>
               <button className="direction down" disabled={!canSubmit} onClick={() => void place('DOWN')}><ArrowDownRight size={20} /> {desktop ? 'Order: Down' : 'Down'}</button>
             </div>
             <div className="ticket-estimate"><div className="quote"><span>{desktop ? 'Potential profit' : 'Payout'}</span><strong className="positive">{desktop ? '+' + units(possibleProfit) : units(validStake && market ? minor + possibleProfit : 0)}</strong></div>
-            <div className="quote fee"><span>Payout rate</span><span>{market ? (market.payoutBps / 100) + '%' : '—'}</span></div></div>
-            {account && <RecentTrades predictions={predictions} onViewAll={() => {
-              if (desktop) {showDrawer('Trades');setTradeSection('History')}
-              else {setTradeSection('History');showMobile('Trades')}
+            {desktop && <div className="quote fee"><span>Payout rate</span><span>{market ? (market.payoutBps / 100) + '%' : '—'}</span></div>}</div>
+            {desktop && account && <RecentTrades predictions={predictions} onViewAll={() => {
+              showDrawer('Trades');setTradeSection('History')
             }} />}
             <div className="trade-help" role="status" hidden={canSubmit && Boolean(account)}><CircleHelp size={15} />
               <span>{busy ? 'Submitting prediction…' : !market?.enabled ? 'This market is unavailable.' : !live ? 'Waiting for live prices.' :
@@ -455,8 +466,8 @@ function App() {
         {accountError && <p role="alert" className="negative">{accountError}</p>}
         <section className="panel history-panel" hidden={tab === 'trade'}>
           {!desktop && tab !== 'trade' && <button className="mobile-back secondary-button"
-            onClick={() => showMobile(tab === 'info' ? 'Chart' : 'Home')}>
-            <ChevronLeft size={18}/> {tab === 'info' ? 'Back to Chart' : 'Back to Home'}
+            onClick={() => showMobile(mobileScreen)}>
+            <ChevronLeft size={18}/> Back to {mobileScreen}
           </button>}
           {desktop && <button className="secondary-button" onClick={()=>setTab('trade')}>Back to chart</button>}
           <h2>{{trade: '', info: 'Pair information', positions: 'Trades', wallet: 'Wallet activity', security: 'Security'}[tab]}</h2>

@@ -139,3 +139,8 @@
   .trade-screen .trade-directions .up { grid-area: 1 / 2; }
   .trade-screen .trade-panel .recent-trades { display: none; }
 }
+
+@media (max-width: 700px) {
+  .trade-screen .chart-canvas { overflow: hidden; touch-action: none; }
+  .trade-screen .live-price-guide span { left: auto; right: 0; }
+}

@@ -41,7 +41,13 @@ export function canvas(
     down = color('down'),
     ink = color('ink'),
     gridColor = color('grid')
-  const plotLeft = 12, plotRight = 66
+  const viewport = window.matchMedia('(max-width: 700px)')
+  let mobile = viewport.matches
+  let plotLeft = mobile ? -4 : 12, plotRight = mobile ? 0 : 66
+  const localTime = new Intl.DateTimeFormat(undefined, {
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+  })
+  let lastTickTime: number | undefined
   const priceGuide = document.createElement('div')
   const priceTag = document.createElement('span')
   priceGuide.className = 'live-price-guide'
@@ -54,7 +60,7 @@ export function canvas(
     const bar = data.bars.at(-1)
     if (!bar) return
     const y = chart.convertToPixel({ yAxisIndex: 0 }, bar.c) as number
-    priceGuide.hidden = !Number.isFinite(y) || !chart.containPixel({ gridIndex: 0 }, [plotLeft + 1, y])
+    priceGuide.hidden = !Number.isFinite(y) || !chart.containPixel({ gridIndex: 0 }, [Math.max(1, plotLeft + 1), y])
     if (!priceGuide.hidden) {
       priceGuide.style.top = y + 'px'
       priceTag.textContent = bar.c.toFixed(precision)
@@ -71,7 +77,7 @@ export function canvas(
   const trends: Point[][] = []
   let keys: string[] = [],
     follow = true,
-    span = data.seconds * 1000 * 92,
+    span = data.seconds * 1000 * (mobile ? 36 : 92),
     previous: number | undefined
   let clockOffset = 0
   let audio: AudioContext | undefined
@@ -113,20 +119,35 @@ export function canvas(
     }
   }
   let pinchDistance = 0
+  let pinchFrame = 0, pinchScale = 1, pinchX = 0, pinchY = 0
   function pinch(event: TouchEvent) {
     if (event.touches.length !== 2) { pinchDistance = 0; return }
     const [a, b] = Array.from(event.touches)
     const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
     const previous = pinchDistance
     pinchDistance = distance
-    if (event.type === 'touchmove' && previous && distance &&
-        zoomAt((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2, (previous / distance) ** 0.45)) {
-      event.preventDefault()
-      event.stopPropagation()
-    }
+    if (event.type !== 'touchmove' || !previous || !distance) return
+    pinchX = (a.clientX + b.clientX) / 2
+    pinchY = (a.clientY + b.clientY) / 2
+    pinchScale *= (previous / distance) ** 0.45
+    if (!pinchFrame) pinchFrame = requestAnimationFrame(() => {
+      zoomAt(pinchX, pinchY, pinchScale)
+      pinchFrame = 0
+      pinchScale = 1
+    })
+    event.preventDefault()
+    event.stopPropagation()
   }
   const gestures = new AbortController()
   const listener = { capture: true, passive: false, signal: gestures.signal }
+  viewport.addEventListener('change', () => {
+    mobile = viewport.matches
+    plotLeft = mobile ? -4 : 12
+    plotRight = mobile ? 0 : 66
+    priceGuide.style.left = plotLeft + 'px'
+    priceGuide.style.right = plotRight + 'px'
+    structural = dirty = true
+  }, {signal: gestures.signal})
   host.addEventListener('wheel', wheel, listener)
   for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const)
     host.addEventListener(type, pinch, listener)
@@ -167,7 +188,7 @@ export function canvas(
     let top = 3
     const grids = panes.map((_, n) => {
       const height = n ? small : available - small * (panes.length - 1)
-      const v = { left: plotLeft, right: plotRight, top: top + '%', height: height - 2 + '%' }
+      const v = { ...(mobile ? {outerBoundsMode: 'none', show: false} : {}), left: plotLeft, right: plotRight, top: top + '%', height: height - 2 + '%' }
       top += height
       return v
     })
@@ -180,18 +201,20 @@ export function canvas(
     if (indicators.includes('MACD')) keys.push('macd', 'signal')
     return {
       animation: false,
-      useUTC: true,
+      useUTC: !mobile,
       textStyle: { color: ink },
-      tooltip: { trigger: 'axis', renderMode: 'richText', backgroundColor: color('bg'), textStyle: { color: ink }, valueFormatter: (value: number) => Number(value).toFixed(precision) },
+      tooltip: { show: !mobile, showContent: !mobile, trigger: 'axis', renderMode: 'richText', backgroundColor: color('bg'), textStyle: { color: ink }, valueFormatter: (value: number) => Number(value).toFixed(precision) },
       axisPointer: { link: [{ xAxisIndex: 'all' }] },
       grid: grids,
       xAxis: panes.map((_, gridIndex) => ({
         type: 'time',
+        ...(mobile ? {axisLine: {show: false}, axisTick: {show: false}, splitNumber: Math.max(2, Math.floor(host.clientWidth / 88))} : {}),
         min: () => Math.min(data.bars[0].t, (liveEnd ?? data.bars[0].t) - span),
         max: () => data.bars.at(-1)!.t + span * 0.46,
         gridIndex,
-        axisLabel: { show: gridIndex === panes.length - 1, color: ink, hideOverlap: true },
-        splitLine: { show: true, lineStyle: { color: gridColor, opacity: 0.6 } }
+        axisLabel: { show: gridIndex === panes.length - 1, color: ink, hideOverlap: true,
+          ...(mobile ? {formatter: (ms: number) => localTime.format(ms), showMinLabel: false, showMaxLabel: false} : {}) },
+        splitLine: { show: true, showMinLine: !mobile, showMaxLine: !mobile, lineStyle: { color: gridColor, opacity: 0.6 } }
       })),
       yAxis: panes.map((name, gridIndex) => ({
         name: name === 'price' ? '' : name,
@@ -199,7 +222,9 @@ export function canvas(
         position: 'right',
         scale: true,
         splitNumber: gridIndex ? 2 : 5,
-        axisLabel: { color: ink },
+        ...(mobile ? {axisLine: {show: false}, axisTick: {show: false}} : {}),
+        axisLabel: { color: ink, ...(mobile ? {inside: true, margin: 4, hideOverlap: true,
+          ...(name === 'price' ? {formatter: (value: number) => value.toFixed(precision)} : {})} : {}) },
         splitLine: { lineStyle: { color: gridColor } }
       })),
       dataZoom: [{
@@ -247,7 +272,9 @@ export function canvas(
     if (!dirty || !host.clientWidth || !host.clientHeight || !data.bars.length) return
     dirty = false
     const bar = data.bars.at(-1)!
-    if (follow) {
+    if (follow && mobile) {
+      liveEnd = (lastTickTime ?? bar.t) + span * 0.19
+    } else if (follow) {
       liveEnd ??= bar.t + span * 0.44
       if (bar.t >= liveEnd - span * 0.12) centerTarget = bar.t + span * 0.44
       if (centerTarget !== undefined) {
@@ -282,7 +309,7 @@ export function canvas(
           ...config?.series[n],
           id: key === 'close' ? style : key,
           data: values,
-          ...(key === 'candle' ? { barWidth: Math.max(1, (host.clientWidth - 78) * data.seconds * 1000 / span * 0.8) } : {}),
+          ...(key === 'candle' ? { barWidth: Math.max(1, (host.clientWidth - plotLeft - plotRight) * data.seconds * 1000 / span * 0.8) } : {}),
           ...(n === 0
             ? {
                 markLine: {
@@ -321,7 +348,7 @@ export function canvas(
                 style: { stroke: ink, opacity: 0.8, lineWidth: 1, lineDash: [4, 3] } }
             }
           } : {}),
-          data: [[bar.t, bar.c]]
+          data: [[mobile ? lastTickTime ?? bar.t : bar.t, bar.c]]
         }],
         dataZoom: [{
           ...config?.dataZoom[0],
@@ -363,7 +390,10 @@ export function canvas(
   resize.observe(host)
   return {
     update(price: number, ts?: number) {
-      if (ts !== undefined) clockOffset = ts - Date.now()
+      if (ts !== undefined) {
+        lastTickTime = ts
+        clockOffset = ts - Date.now()
+      }
       if (previous !== undefined) {
         const old = previous
         alarms = alarms.filter((level) => {
@@ -424,6 +454,7 @@ export function canvas(
     },
     dispose() {
       gestures.abort()
+      cancelAnimationFrame(pinchFrame)
       clearInterval(timer)
       resize.disconnect()
       window.clearTimeout(resizeTimer)

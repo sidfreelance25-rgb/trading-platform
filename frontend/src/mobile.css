@@ -1,0 +1,141 @@
+@media (max-width: 700px) {
+  body:has(.trade-screen) { overflow: hidden; }
+  .trade-screen {
+    --visible-height: min(100dvh, var(--visual-height, 100dvh));
+    --nav-height: calc(54px + env(safe-area-inset-bottom));
+    height: var(--visible-height);
+    grid-template-rows: minmax(0, 1fr);
+    padding-bottom: var(--nav-height);
+  }
+  .trade-screen .topbar { display: none; }
+  .trade-screen .desk {
+    top: var(--visual-top, 0px);
+    grid-template: "work" minmax(0, 1fr) / minmax(0, 1fr);
+    gap: 0;
+    padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  }
+  .mobile-nav {
+    display: grid;
+    position: fixed;
+    inset: auto 0 var(--visual-bottom, 0px);
+    z-index: 10;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    height: var(--nav-height);
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    background: var(--surface-basement);
+    border-top: 1px solid var(--line);
+  }
+  .mobile-nav button {
+    display: grid;
+    place-items: center;
+    min-width: 0;
+    min-height: 44px;
+    border: 0;
+    background: transparent;
+    color: var(--contrast-secondary);
+  }
+  .mobile-nav button[aria-current] {
+    color: var(--accent-text);
+    box-shadow: inset 0 2px currentColor;
+    background: var(--control-bg-active);
+  }
+  .trade-screen .terminal {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(70px, 1fr) auto;
+    gap: 0;
+    overflow: auto;
+  }
+  .terminal[data-mobile-background=true] { visibility: hidden; pointer-events: none; }
+  .mobile-screen {
+    grid-area: work;
+    z-index: 2;
+    min-width: 0;
+    overflow: auto;
+    display: grid;
+    align-content: start;
+    gap: 12px;
+    padding: 12px;
+    background: var(--surface-canvas);
+  }
+  .mobile-screen h2 { margin: 0; }
+  .mobile-screen .nav-card, .mobile-screen details, .mobile-screen .help-topics button {
+    padding: 12px;
+    border-radius: 10px;
+    background: var(--control-bg);
+  }
+  .mobile-screen .nav-card { display: grid; gap: 8px; }
+  .mobile-screen .nav-card progress { width: 100%; accent-color: var(--accent-text); }
+  .mobile-screen button:not(.primary-button, .secondary-button) {
+    border: 0;
+    border-radius: 7px;
+    background: var(--control-bg);
+    color: inherit;
+    padding: 7px;
+  }
+  .mobile-screen button[aria-pressed=true] { background: var(--control-bg-active); color: var(--accent-text); }
+  .mobile-screen .drawer-tabs, .mobile-screen .help-topics { display: grid; gap: 6px; }
+  .mobile-screen .drawer-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mobile-screen .help-topics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mobile-screen .help-topics button { display: grid; gap: 10px; justify-items: start; text-align: left; }
+  .mobile-screen .mobile-account { grid-template-columns: minmax(0, 1fr) auto; }
+  .mobile-account .balance { justify-self: start; }
+  .mobile-account .funding-actions { grid-column: 1 / -1; }
+  .mobile-account-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .mobile-back { margin-bottom: 8px; }
+  .mobile-screen .drawer-market.market-picker { position: static; width: auto; max-height: none; border: 0; box-shadow: none; }
+  .mobile-screen .drawer-market section, .mobile-screen .pair-list { max-height: none; }
+  .mobile-screen .market-picker nav { flex-wrap: wrap; }
+  .mobile-screen .market-search input { width: 100%; min-width: 0; }
+  .mobile-screen .pair-row button:last-child { min-width: 0; grid-template-columns: minmax(0, 1fr) auto auto; }
+
+  .trade-screen .ec-panel { position: relative; grid-template-columns: minmax(0, 1fr); }
+  .trade-screen .ec-stage { grid-area: 1 / 1; }
+  .trade-screen .ec-analysis-slot { position: absolute; }
+  .trade-screen .ec-panel[data-panel-open=true] > .ec-analysis-slot {
+    position: absolute; inset: 44px 0 0; width: 100%; z-index: 4;
+  }
+  .trade-screen .ec-analysis { width: 100%; border-radius: 0; }
+  .trade-screen .ec-stage .chart-canvas { inset: 44px 0 0; height: calc(100% - 44px); }
+  .trade-screen .ec-pair { top: 0; left: 0; right: 176px; display: flex; align-items: center; height: 44px; gap: 1px; padding-left: 3px; }
+  .trade-screen .market-trigger { flex: 1; min-width: 0; min-height: 44px; }
+  .trade-screen .market-trigger span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .trade-screen .market-trigger svg { flex: none; }
+  .trade-screen .ec-pair .ec-control { flex: 0 0 40px; min-height: 44px; }
+  .trade-screen .ec-controls { inset: 0 0 auto auto; grid-auto-flow: column; border: 0; }
+  .trade-screen .ec-controls .ec-control { width: 44px; height: 44px; }
+  .trade-screen .ec-popup { top: 44px; right: 0; bottom: auto; left: auto; max-height: calc(100cqh - 44px); }
+
+  .trade-screen .trade-panel, .trade-screen .trade-panel:has(.trigger-editor) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 6px;
+    align-content: start;
+    padding: 6px;
+    max-height: none;
+    border-radius: 0;
+    overflow: hidden;
+  }
+  .trade-screen .trade-panel .ticket-control { height: 46px; min-width: 0; }
+  .trade-screen .ticket-control button { min-width: 28px; width: 28px; padding: 0; }
+  .trade-screen .ticket-value { min-width: 0; }
+  .trade-screen .ticket-value input { font-size: 16px; }
+  .trade-screen .ticket-value label span { display: none; }
+  .trade-screen .ticket-options {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px;
+    max-height: clamp(38px, calc(var(--visible-height) - var(--nav-height) - 250px), 150px);
+    overflow: auto;
+  }
+  .trade-screen .ticket-options > label { padding: 5px 6px; min-height: 36px; }
+  .trigger-editor { grid-column: 1 / -1; }
+  .trigger-field input:not([type=checkbox]) { font-size: 16px; }
+  .trade-screen .mobile-ticket-history { grid-column: 2; grid-row: 4; justify-self: end; font-size: .75rem; }
+  .trade-screen .ticket-estimate { grid-column: 1 / -1; grid-row: 4; justify-self: start; padding: 0; }
+  .trade-screen .ticket-estimate .quote { gap: 6px; }
+  .trade-screen .trade-directions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-column: 1 / -1; grid-row: 5; }
+  .trade-screen .trade-directions .direction { min-height: 44px; padding: 4px; }
+  .trade-screen .trade-directions .down { grid-area: 1 / 1; }
+  .trade-screen .trade-directions .up { grid-area: 1 / 2; }
+  .trade-screen .trade-panel .recent-trades { display: none; }
+}

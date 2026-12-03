@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, X, ChartCandlestick, Activity, Pencil } from 'lucide-react'
+import { Check, X, ChartCandlestick, Activity, Pencil, ChevronDown, Info } from 'lucide-react'
 import {
   api,
   pricePrecision,
@@ -24,6 +24,8 @@ type Props = {
   onClock: (offset: number) => void
   onStatus: (live: boolean) => void
   onQuote: (id: string, price: number) => void
+  onMarketOpen?: () => void
+  onPairInfo?: () => void
   analysis?: {host:HTMLElement | null; selected:string | null; select:(name:'Indicators'|'Drawing tools'|null)=>void}
   demo?: boolean
   light?: boolean
@@ -44,7 +46,7 @@ export function MarketChart({
   onQuote,
   demo,
   light,
-  feedUrl, analysis
+  feedUrl, analysis, onMarketOpen, onPairInfo
 }: Props) {
   type Menu = 'Candle interval' | 'Chart style' | 'Indicators' | 'Drawing tools'
   const [localMenu, setLocalMenu] = useState<Menu | null>(null)
@@ -300,7 +302,12 @@ export function MarketChart({
       <div className="ec-stage">
         <div className="chart-canvas" ref={host} />
         <div className="ec-pair">
-          <MarketPicker key={pinOwner} owner={pinOwner} instrument={instrument} markets={markets} choose={onMarketChange}/>
+          {onMarketOpen ? <>
+            <button type="button" className="market-trigger" onClick={onMarketOpen} aria-label={`Choose pair, ${instrument.name}`}>
+              <span>{instrument.name}</span><ChevronDown size={14}/>
+            </button>
+            <button type="button" className="ec-control" aria-label="Pair information" onClick={onPairInfo}><Info size={17}/></button>
+          </> : <MarketPicker key={pinOwner} owner={pinOwner} instrument={instrument} markets={markets} choose={onMarketChange}/>}
         </div>
         {back && (
           <button className="go-live" onClick={() => engine.current?.live()}>

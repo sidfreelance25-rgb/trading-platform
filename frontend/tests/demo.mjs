@@ -13,7 +13,7 @@ const base = process.env.SIMULATOR_TEST_URL || 'http://127.0.0.1:3000'
 const email = 'browser-' + crypto.randomUUID() + '@example.com'
 const password = 'demo-' + crypto.randomUUID()
 let skipQuote = false
-await page.routeWebSocket(/\/ws\/market\/GBPUSD-OTC\?interval=15$/, client => {
+await page.routeWebSocket(/\/ws\/market\/GBPUSD-OTC\?rate=5&interval=15(&after=[0-9]+)?$/, client => {
   const upstream = client.connectToServer()
   upstream.onMessage(message => {
     if (skipQuote) {
@@ -33,7 +33,9 @@ try {
   assert.ok(guest.email.endsWith('@guest.invalid'))
   await page.reload()
   const sidebar = page.getByRole('navigation', { name: 'Workspace sections' })
-  await sidebar.getByRole('link', { name: 'My profile' }).click()
+  const accountMenu = page.getByLabel('Account menu')
+  await accountMenu.click()
+  await page.getByRole('link', { name: 'My profile' }).click()
   await page.getByText('Guest trader').waitFor()
   const profile = page.getByRole('main')
   await profile.getByRole('link', { name: 'Sign in', exact: true }).click()
@@ -53,9 +55,9 @@ try {
   await page.getByText('No withdrawal requests.', { exact: true }).waitFor()
   await page.getByRole('link', { name: 'Wallet activity', exact: true }).click()
   await page.getByRole('cell', { name: 'Opening balance', exact: true }).waitFor()
-  await page.getByRole('button', { name: 'Trade', exact: true }).click()
+  await page.getByRole('button', { name: 'Back to chart', exact: true }).click()
   await page.locator('[data-connection="Live"]').waitFor()
-  assert.ok(await page.locator('.chart-canvas canvas').count())
+  await page.locator('.chart-canvas canvas').first().waitFor({ state: 'attached' })
   const marketSelect = page.getByRole('region', { name: 'Market price chart' }).getByLabel('Market', { exact: true })
   await marketSelect.click()
   const picker = page.getByRole('dialog', {name: 'Select trade pair'})
@@ -113,12 +115,13 @@ try {
   await chartResult.waitFor({ state: 'detached', timeout: 6000 })
   await recent.getByText(/^(Won|Lost|Refunded)$/, { exact: true }).waitFor()
   await recent.getByRole('button', { name: 'View all' }).click()
-  await page.getByRole('table').getByText(/^(Won|Lost|Refunded)$/, { exact: true }).waitFor({ timeout: 25000 })
-  await page.getByRole('button', { name: 'Wallet activity' }).click()
+  await page.locator('#workspace-drawer').getByText(/(WIN|LOSS|REFUND) · Net /).waitFor()
+  await page.locator('.topbar .balance').click()
   await page.getByRole('cell', { name: 'Trade amount' }).waitFor()
   await page.getByRole('cell', { name: 'Opening balance' }).waitFor()
 
-  await sidebar.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await accountMenu.click()
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   const dialog = page.locator('form')
   await dialog.getByLabel('Email').fill(email)
@@ -126,12 +129,15 @@ try {
   await dialog.getByRole('button', { name: 'Sign in', exact: true }).click()
   await page.getByText('Wallet balance').waitFor()
   await page.getByRole('button', { name: 'Trades', exact: true }).click()
-  await page.getByRole('table').getByText(/^(Won|Lost|Refunded)$/, { exact: true }).waitFor()
+  await page.locator('#workspace-drawer').getByRole('button', { name: 'History', exact: true }).click()
+  await page.locator('#workspace-drawer').getByText(/(WIN|LOSS|REFUND) · Net /).waitFor()
 
+  await accountMenu.click()
   await page.getByRole('link', { name: 'My profile' }).click()
   await page.getByText('Registered trader').waitFor()
   assert.equal(await profile.locator('.guest-account-actions').count(), 0)
   await page.getByRole('link', { name: 'Trading terminal' }).click()
+  await accountMenu.click()
   await page.getByRole('button', { name: 'Security' }).click()
   await page.getByText(/Current session · expires/).waitFor()
 
@@ -292,14 +298,101 @@ try {
     await page.goto(base + '/trade')
   }
 
-  await page.getByRole('button', { name: 'Trade', exact: true }).click()
-  for (const width of [1360, 768, 390, 320]) {
-    await page.setViewportSize({ width, height: width === 320 ? 600 : 840 })
-    const plot = await page.locator('.chart-canvas').boundingBox()
-    assert.ok(plot && plot.height > 70, 'Chart collapsed at ' + width)
-    assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight), 'Vertical scroll at ' + width)
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'Page overflow at ' + width)
+  await page.goto(base + '/trade')
+  await sidebar.getByRole('button', { name: 'Funded', exact: true }).click()
+  const funded = page.locator('#workspace-drawer').getByText('How a funded assessment works')
+  await funded.waitFor()
+  const fundedText = await funded.textContent()
+  await page.getByRole('button', { name: 'Close workspace panel' }).click()
+  for (const width of [1360, 768, 701]) {
+    await page.setViewportSize({ width, height: 840 })
+    assert.ok(await page.getByRole('button', { name: 'Order: Up', exact: true }).isVisible())
+    assert.ok((await page.locator('.chart-canvas').boundingBox()).height > 70)
   }
+
+  await page.setViewportSize({ width: 390, height: 840 })
+  await page.reload()
+  const tab = name => sidebar.getByRole('button', { name, exact: true })
+  assert.deepEqual(await sidebar.getByRole('button').evaluateAll(items => items.map(item => item.getAttribute('aria-label'))),
+    ['Home', 'Chart', 'Trades', 'Funded', 'Market', 'Help'])
+  assert.equal(await tab('Chart').getAttribute('aria-current'), 'page')
+  const up = page.getByRole('button', { name: 'Up', exact: true })
+  const down = page.getByRole('button', { name: 'Down', exact: true })
+  async function checkActions() {
+    const [left, right, bar] = await Promise.all([down.boundingBox(), up.boundingBox(), sidebar.boundingBox()])
+    assert.ok(left && right && bar && left.x < right.x && left.y === right.y && right.y + right.height <= bar.y,
+      JSON.stringify({ left, right, bar }))
+    for (const button of [up, down]) {
+      assert.ok(await button.evaluate(element => {
+        const box = element.getBoundingClientRect()
+        return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+      }))
+    }
+  }
+  for (const [width, height] of [[320, 600], [390, 840], [430, 850], [667, 320]]) {
+    await page.setViewportSize({width, height})
+    await page.waitForFunction(h => Math.abs(document.querySelector('.mobile-nav').getBoundingClientRect().bottom - h) < 2 &&
+      Math.abs(document.querySelector('.trade-screen').getBoundingClientRect().height - h) < 2, height)
+    assert.ok((await page.locator('.chart-canvas').boundingBox()).height >= 26)
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
+      document.documentElement.scrollHeight <= innerHeight))
+    await checkActions()
+  }
+  await page.setViewportSize({ width: 390, height: 840 })
+  await tab('Home').click()
+  await page.getByRole('button', { name: 'Wallet activity' }).click()
+  await page.getByRole('cell', { name: 'Opening balance' }).waitFor()
+  await page.getByRole('button', { name: 'Back to Home' }).click()
+  await page.getByRole('button', { name: 'Account settings' }).click()
+  await page.getByRole('button', { name: 'Sign out', exact: true }).waitFor()
+  await tab('Home').click()
+  await page.getByRole('button', { name: 'Check in today' }).click()
+  await page.getByRole('button', { name: 'Checked in today' }).waitFor()
+  await tab('Funded').click()
+  assert.equal(await page.getByText('How a funded assessment works').textContent(), fundedText)
+  await tab('Help').click()
+  await page.getByRole('button', { name: 'Trading Glossary' }).click()
+  await page.getByText(/Entry is the price/).waitFor()
+  await tab('Market').click()
+  await page.getByLabel('Search markets').fill('GBPUSD')
+  await page.getByRole('button', { name: 'Pin GBP / USD' }).click()
+  await page.getByRole('button', { name: 'Pinned (1)' }).click()
+  await page.getByRole('button', { name: 'Select GBP / USD' }).click()
+  await page.getByRole('button', { name: 'Choose pair, GBP / USD' }).waitFor()
+  await page.getByRole('button', { name: 'Pair information' }).click()
+  await page.getByRole('heading', { name: 'Pair information' }).waitFor()
+  await page.getByRole('button', { name: 'Back to Chart' }).click()
+  await page.getByRole('button', { name: 'Candle interval' }).click()
+  await page.getByRole('button', { name: '15s', exact: true }).click()
+  const amount = page.locator('#amount')
+  await amount.fill('27')
+  const canvas = await page.locator('.chart-canvas canvas').first().elementHandle()
+  await tab('Trades').click()
+  await page.getByRole('button', { name: 'Pending', exact: true }).waitFor()
+  await tab('Chart').click()
+  assert.ok(await canvas.evaluate(element => element.isConnected))
+  assert.equal(await amount.inputValue(), '27')
+  assert.equal(await page.getByRole('button', { name: 'Candle interval' }).textContent(), '15s')
+  await page.getByRole('switch', { name: 'Order', exact: true }).check()
+  const target = page.getByLabel('Opening price')
+  await target.fill('999999')
+  await page.setViewportSize({ width: 390, height: 365 })
+  await checkActions()
+  await page.setViewportSize({ width: 390, height: 840 })
+  const [queued] = await Promise.all([
+    page.waitForResponse(response => response.url().endsWith('/api/v1/orders') && response.request().method() === 'POST'),
+    up.click(),
+  ])
+  assert.equal(queued.status(), 201)
+  await tab('Trades').click()
+  await page.getByRole('button', { name: 'Pending', exact: true }).click()
+  const [cancelled] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === 'DELETE' && response.url().includes('/api/v1/orders/')),
+    page.getByRole('button', { name: 'Cancel order', exact: true }).click(),
+  ])
+  assert.ok(cancelled.ok())
+  await page.getByText('No pending orders.').waitFor()
+  console.log('Mobile workspace passed: desktop content parity, six tabs, sizing, pair selection, chart continuity, and pending orders.')
   assert.deepEqual(runtimeErrors, [])
   console.log('Browser flow passed: synthetic OTC chart, history, reconnect after a skipped quote, registration, prediction, settlement, ledger, login, and responsive layouts.')
 } finally {

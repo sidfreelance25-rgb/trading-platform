@@ -325,7 +325,7 @@ export function canvas(
     if (mobile) return
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? host.clientHeight : 1
     const pixels = Math.max(-120, Math.min(120, event.deltaY * unit))
-    if (pixels && zoomAt(event.clientX, event.clientY, Math.exp(pixels * 0.00055))) {
+    if (pixels && zoomAt(event.clientX, event.clientY, Math.exp(pixels * 0.00062))) {
       event.preventDefault()
       event.stopPropagation()
     }
@@ -341,7 +341,7 @@ export function canvas(
     if (event.type !== 'touchmove' || !previous || !distance) return
     pinchX = (a.clientX + b.clientX) / 2
     pinchY = (a.clientY + b.clientY) / 2
-    pinchScale *= (previous / distance) ** 0.55
+    pinchScale *= (previous / distance) ** 0.62
     if (!pinchFrame) pinchFrame = requestAnimationFrame(() => {
       zoomAt(pinchX, pinchY, pinchScale)
       pinchFrame = 0

@@ -204,7 +204,8 @@ export function canvas(
   let first: number | undefined, last: number | undefined
   const duration = data.seconds * 1000
   // Right-side room kept after the chart steps, and the room left that triggers the next step.
-  const restRoom = 0.4, minRoom = 0.18, slideMs = 520
+  const restRoom = 0.65, minRoom = 0.06
+  const horizontalSlideMs = 650, priceSlideMs = 520
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   let slide: { from: number; to: number; t0: number } | undefined
   let pressed = false, zoomed = false, pushedSpan = 0
@@ -271,7 +272,7 @@ export function canvas(
     let velocity = (b.centre - a.centre) / (b.t - a.t)
     if (Math.abs(velocity) / unit < 0.15) return
     let from = first, to = last, previous = now
-    const lowest = Math.min(data.bars[0].t, first), highest = data.bars.at(-1)!.t + (last - first) * 0.46
+    const lowest = Math.min(data.bars[0].t, first), highest = data.bars.at(-1)!.t + (last - first) * (restRoom + minRoom)
     const step = (time: number) => {
       const dt = Math.min(48, time - previous)
       previous = time
@@ -459,7 +460,7 @@ export function canvas(
         type: 'time',
         ...(mobile ? {axisLine: {show: false}, axisTick: {show: false}, splitNumber: Math.max(2, Math.floor(host.clientWidth / 88))} : {}),
         min: () => Math.min(data.bars[0].t, (liveEnd ?? data.bars[0].t) - span),
-        max: () => data.bars.at(-1)!.t + span * 0.46,
+        max: () => data.bars.at(-1)!.t + span * (restRoom + minRoom),
         gridIndex,
         axisLabel: { show: gridIndex === panes.length - 1, color: ink, hideOverlap: true,
           ...(mobile ? {formatter: (ms: number) => localTime.format(ms), showMinLabel: false, showMaxLabel: false} : {}) },
@@ -561,11 +562,11 @@ export function canvas(
       span = windowSpan()
       const target = mobile ? whole(bar.t + span * restRoom) : bar.t + span * restRoom
       liveEnd ??= target
-      const rightmost = bar.t + Math.max(duration / 2, lead <= span * (restRoom - minRoom) ? lead : 0)
-      if (!slide && !pressed && liveEnd - rightmost < span * minRoom)
+      const rightmost = bar.t + (candleWidth() / 2) * span / plotWidth()
+      if (!slide && !pressed && liveEnd - rightmost <= Math.max(span * minRoom, duration))
         slide = { from: liveEnd, to: target, t0: now }
       if (slide) {
-        const progress = reducedMotion.matches ? 1 : Math.min(1, (now - slide.t0) / slideMs)
+        const progress = reducedMotion.matches ? 1 : Math.min(1, (now - slide.t0) / horizontalSlideMs)
         liveEnd = progress < 1
           ? slide.from + (slide.to - slide.from) * ease(progress)
           : slide.to
@@ -574,7 +575,7 @@ export function canvas(
       }
     }
     if (priceTarget && priceFrom) {
-      const progress = reducedMotion.matches ? 1 : Math.min(1, Math.max(0, (now - priceStart) / slideMs))
+      const progress = reducedMotion.matches ? 1 : Math.min(1, Math.max(0, (now - priceStart) / priceSlideMs))
       const t = ease(progress)
       priceView = {
         min: priceFrom.min + (priceTarget.min - priceFrom.min) * t,

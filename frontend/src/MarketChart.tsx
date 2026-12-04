@@ -307,6 +307,7 @@ export function MarketChart({
         </>}
       </aside>
   )
+  const openTrades = predictions.filter(p => p.outcome === 'OPEN').length
   return (
     <section
       className="chart-panel panel ec-panel"
@@ -336,15 +337,17 @@ export function MarketChart({
         )}
         <div ref={toolbar} className="ec-controls" role="group" aria-label="Chart controls">
           {mobileHistory && <>
-            <button className="ec-control" ref={toggle} aria-label="Chart tools" aria-expanded={overlay==='tools'}
+            <button className="ec-control ec-launcher" ref={toggle} aria-label="Chart tools" aria-expanded={overlay==='tools'}
               onClick={()=>{
                 const open = overlay!=='tools'
                 setOverlay(open ? 'tools' : null)
                 setMenu(open ? 'Candle interval' : null)
                 setSearch('')
-              }}><Ellipsis size={20}/></button>
-            {overlay!=='tools' && <button className="ec-control" ref={historyToggle} aria-label="Recent trades" aria-expanded={overlay==='history'}
-              onClick={()=>setOverlay(overlay==='history' ? null : 'history')}><BriefcaseBusiness size={18}/></button>}
+              }}><Ellipsis size={20}/>{overlay==='tools' && <span className="ec-mark" aria-hidden="true"><X size={10} strokeWidth={3}/></span>}</button>
+            {overlay!=='tools' && <button className="ec-control ec-launcher" ref={historyToggle} aria-label="Recent trades" aria-expanded={overlay==='history'}
+              onClick={()=>setOverlay(overlay==='history' ? null : 'history')}><BriefcaseBusiness size={18}/>{overlay==='history'
+                ? <span className="ec-mark" aria-hidden="true"><X size={10} strokeWidth={3}/></span>
+                : openTrades > 0 && <span className="ec-mark">{openTrades}</span>}</button>}
           </>}
           {(!mobileHistory || overlay==='tools') && (['Candle interval','Chart style','Indicators','Drawing tools'] as const).map((name,n)=>
             <button key={name} className="ec-control" title={name} aria-label={name} aria-expanded={menu===name}

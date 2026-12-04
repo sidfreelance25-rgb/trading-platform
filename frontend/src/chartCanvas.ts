@@ -10,7 +10,7 @@ import {
   GraphicComponent
 } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
-import { ChartData, type Indicator, type Point, type Style } from './chartData'
+import { tickMs, ChartData, type Indicator, type Point, type Style } from './chartData'
 import type { Prediction } from './api'
 use([
   CandlestickChart,
@@ -101,7 +101,7 @@ export function canvas(
     const overlay = mobile && style === 'Candlestick'
     let close = bar.c
     if (overlay && glide && liveBarTime === bar.t && !document.hidden && !reducedMotion.matches) {
-      const progress = Math.max(0, Math.min(1, (now - glide.start) / 150))
+      const progress = Math.max(0, Math.min(1, (now - glide.start) / (tickMs * 0.75)))
       close = glide.from + (glide.to - glide.from) * progress
       if (progress === 1) glide = undefined
     }
@@ -717,8 +717,8 @@ export function canvas(
       const bar = data.bars.at(-1)
       const now = performance.now()
       if (bar && mobile && style === 'Candlestick') {
-        const fresh = ts === undefined || Date.now() + (offset ?? clockOffset) - ts < 400
-        if (document.hidden || reducedMotion.matches || !fresh || now - lastArrival > 500) {
+        const fresh = ts === undefined || Date.now() + (offset ?? clockOffset) - ts < tickMs
+        if (document.hidden || reducedMotion.matches || !fresh || now - lastArrival > tickMs * 2) {
           glide = undefined
         } else if (liveBarTime !== bar.t || previous !== bar.c) {
           const from = liveBarTime === bar.t ? displayed ?? bar.o : bar.o

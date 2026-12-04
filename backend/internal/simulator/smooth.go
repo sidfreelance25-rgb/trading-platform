@@ -70,6 +70,16 @@ func (s *Service) smoothPrice(i instrument, seq int64) float64 {
 	return i.secondPath(sec)[seq%10]
 }
 
+// The quieter stream keeps settlement marks and dampens the intervening half-second move.
+func (i instrument) halfSecondPrice(open, mid float64, sec int64) float64 {
+	price := (open + mid) / 2
+	if i.reference > 0 && sec >= i.calibrationStart {
+		step := float64(i.PriceStep)
+		price = math.Round(price/step) * step
+	}
+	return price
+}
+
 // Long candles sample about 300 seconds each instead of every second, so a daily chart
 // costs the same to build as a five-minute one. Every supported interval is a multiple of it.
 func sampleStep(interval int64) int64 { return max(1, interval/300) }
@@ -83,9 +93,19 @@ func (s *Service) smoothSocket(ctx context.Context, c *websocket.Conn, i instrum
 	if last > 0 && seq-last <= 5000 && last <= seq {
 		seq = last + 1
 	}
+	priceAt := func(n int64) float64 {
+		p := s.smoothPrice(i, n*stride)
+		if rate == 2 && n%2 != 0 {
+			return i.halfSecondPrice(s.smoothPrice(i, (n-1)*stride), p, n/rate)
+		}
+		return p
+	}
 	var bar smoothBar
 	for n := seq / (interval * rate) * interval * rate; n < seq; n += sampleStep(interval) * rate {
-		bar.add(n*stride, interval, s.smoothPrice(i, n*stride))
+		bar.add(n*stride, interval, priceAt(n))
+		if rate == 2 && n+1 < seq {
+			bar.add((n+1)*stride, interval, priceAt(n+1))
+		}
 	}
 	for ctx.Err() == nil {
 		deadline := clock.Add(time.Duration(seq*stepMs-origin.UnixMilli()) * time.Millisecond)
@@ -96,7 +116,7 @@ func (s *Service) smoothSocket(ctx context.Context, c *websocket.Conn, i instrum
 			return nil
 		case <-timer.C:
 		}
-		p := s.smoothPrice(i, seq*stride)
+		p := priceAt(seq)
 		bar.add(seq*stride, interval, p)
 		msg := struct {
 			Sequence   int64     `json:"sequence"`
@@ -142,6 +162,9 @@ func (s *Service) smoothHistory(w http.ResponseWriter, r *http.Request, i instru
 		for j, p := range path {
 			n := sec*10 + int64(j)
 			if int64(j)%stride == 0 && n <= seq*stride {
+				if rate == 2 && j == 5 {
+					p = i.halfSecondPrice(path[0], p, sec)
+				}
 				bars[(sec-first)/interval].add(n, interval, p)
 			}
 		}
@@ -163,6 +186,8 @@ func resumeSequence(r *http.Request) int64 {
 // Keep the previous stream available for already-open terminals.
 func streamRate(r *http.Request) int64 {
 	switch r.URL.Query().Get("rate") {
+	case "2":
+		return 2
 	case "5":
 		return 5
 	case "10":

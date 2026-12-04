@@ -1,3 +1,5 @@
+export const ticksPerSecond = 2
+export const tickMs = 1000 / ticksPerSecond
 export type Bar = { t: number; o: number; h: number; l: number; c: number; v: number }
 export type Tick = { ts: number; sentAt?: number; price: number; seq: number; candle?: Bar }
 export const overlays = ['Volume', 'SMA', 'EMA', 'Bollinger', 'RSI', 'MACD'] as const

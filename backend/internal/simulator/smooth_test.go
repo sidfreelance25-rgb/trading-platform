@@ -93,3 +93,57 @@ func TestLongCandleIntervalsStayCheapAndConsistent(t *testing.T) {
 		t.Fatal("legacy per-second history must reject daily candles")
 	}
 }
+
+func TestQuietStreamMatchesHistory(t *testing.T) {
+	now := time.Unix(1780000022, 500_000_000)
+	s := Service{now: func() time.Time { return now }, wsSlots: make(chan struct{}, 2)}
+	request := httptest.NewRequest("GET", "/?rate=2&interval=60", nil)
+	request.SetPathValue("id", "EURUSD-OTC")
+	h := httptest.NewRecorder()
+	if err := s.marketHistory(h, request); err != nil {
+		t.Fatal(err)
+	}
+	var history struct {
+		Sequence int64
+		Candles  []smoothBar
+	}
+	if err := json.NewDecoder(h.Body).Decode(&history); err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.SetPathValue("id", "EURUSD-OTC")
+		if err := s.marketSocket(w, r); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(server.URL, "http")+"?rate=2&interval=60", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.CloseNow()
+	i, _ := s.findInstrument("EURUSD-OTC")
+	for n := int64(0); n < 2; n++ {
+		var tick struct {
+			Sequence, ServerTime int64
+			Price                float64
+			Candle               smoothBar
+		}
+		if err := wsjson.Read(ctx, c, &tick); err != nil {
+			t.Fatal(err)
+		}
+		if tick.ServerTime != now.UnixMilli()+500*n || tick.Sequence != history.Sequence+n {
+			t.Fatal("incorrect cadence", tick)
+		}
+		if n == 0 {
+			path := i.secondPath(now.Unix())
+			if tick.Candle != history.Candles[len(history.Candles)-1] || tick.Price != (path[0]+path[5])/2 {
+				t.Fatal("half-second quote or OHLC mismatch", tick)
+			}
+		} else if tick.Price != float64(i.price(now.Unix()+1)) {
+			t.Fatal("settlement mark mismatch", tick)
+		}
+	}
+}

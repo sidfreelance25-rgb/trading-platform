@@ -13,7 +13,7 @@ const base = process.env.SIMULATOR_TEST_URL || 'http://127.0.0.1:3000'
 const email = 'browser-' + crypto.randomUUID() + '@example.com'
 const password = 'demo-' + crypto.randomUUID()
 let skipQuote = false
-await page.routeWebSocket(/\/ws\/market\/GBPUSD-OTC\?rate=5&interval=15(&after=[0-9]+)?$/, client => {
+await page.routeWebSocket(/\/ws\/market\/GBPUSD-OTC\?rate=2&interval=15(&after=[0-9]+)?$/, client => {
   const upstream = client.connectToServer()
   upstream.onMessage(message => {
     if (skipQuote) {

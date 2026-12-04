@@ -632,8 +632,17 @@ export function canvas(
               const price = api.value(2)
               const [x1, y] = api.coord([api.value(0), price])
               const [x2] = api.coord([api.value(1), price])
-              return { type: 'line', shape: { x1, x2, y1: y, y2: y },
-                style: { stroke: api.value(3) ? up : down, lineWidth: 2 } }
+              const stroke = api.value(3) ? up : down
+              return {
+                type: 'group',
+                children: [
+                  { type: 'line', shape: { x1, x2, y1: y, y2: y }, style: { stroke, lineWidth: 1.25 } },
+                  ...[x1, x2].map(cx => ({
+                    type: 'circle', shape: { cx, cy: y, r: 2.5 },
+                    style: { fill: '#fff', stroke, lineWidth: 1.5 }
+                  }))
+                ]
+              }
             }
           } : {}),
           data: mobile ? active.map(t => [t.entryAt ? Date.parse(t.entryAt) : t.entrySecond * 1000,

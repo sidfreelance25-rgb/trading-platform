@@ -67,26 +67,77 @@ export function canvas(
   host.append(priceGuide)
   priceGuide.style.left = plotLeft + 'px'
   priceGuide.style.right = plotRight + 'px'
-  chart.on('rendered', () => {
+  // Only the forming candle needs animation. Keep confirmed OHLC in ChartData
+  // and project a small overlay without rebuilding the historical series per frame.
+  const wick = document.createElement('div')
+  const body = document.createElement('div')
+  wick.className = 'live-candle-wick'
+  body.className = 'live-candle-body'
+  wick.hidden = body.hidden = true
+  host.insertBefore(wick, priceGuide)
+  host.insertBefore(body, priceGuide)
+  let glide: { from:number; to:number; start:number } | undefined
+  let displayed: number | undefined
+  let liveBarTime: number | undefined
+  let lastArrival = -Infinity
+  let motionFrame = 0
+  let hasAxes = false
+  function resetMotion() {
+    cancelAnimationFrame(motionFrame)
+    motionFrame = 0
+    glide = undefined
+    displayed = undefined
+    liveBarTime = undefined
+    lastArrival = -Infinity
+  }
+  function paintLive(now: number) {
     const bar = data.bars.at(-1)
-    if (!bar || chart.isDisposed() || !chart.getOption()) return
-    const y = chart.convertToPixel({ yAxisIndex: 0 }, bar.c) as number
+    if (!bar || !hasAxes || chart.isDisposed()) return
+    const overlay = mobile && style === 'Candlestick'
+    let close = bar.c
+    if (overlay && glide && liveBarTime === bar.t && !document.hidden && !reducedMotion.matches) {
+      const progress = Math.max(0, Math.min(1, (now - glide.start) / 150))
+      close = glide.from + (glide.to - glide.from) * progress
+      if (progress === 1) glide = undefined
+    }
+    displayed = close
+    const [x, y] = chart.convertToPixel({gridIndex: 0}, [bar.t, close]) as Point
+    const showCandle = overlay && chart.containPixel({gridIndex: 0}, [x, y])
+    wick.hidden = body.hidden = !showCandle
+    if (showCandle) {
+      const axis = {yAxisIndex: 0}
+      const open = chart.convertToPixel(axis, bar.o) as number
+      const high = chart.convertToPixel(axis, bar.h) as number
+      const low = chart.convertToPixel(axis, bar.l) as number
+      const color = close >= bar.o ? up : down
+      wick.style.backgroundColor = body.style.backgroundColor = color
+      wick.style.left = body.style.left = x + 'px'
+      wick.style.top = high + 'px'
+      wick.style.height = Math.max(1, low - high) + 'px'
+      body.style.top = Math.min(open, y) + 'px'
+      body.style.height = Math.max(1, Math.abs(open - y)) + 'px'
+      body.style.width = candleWidth() + 'px'
+    }
     const hidden = !Number.isFinite(y) || !chart.containPixel({ gridIndex: 0 }, [Math.max(1, plotLeft + 1), y])
     if (priceGuide.hidden !== hidden) priceGuide.hidden = hidden
     if (!hidden) {
       const top = (mobile ? Math.round(y) : y) + 'px'
       if (priceGuide.style.top !== top) priceGuide.style.top = top
-      const label = bar.c.toFixed(precision)
+      const label = close.toFixed(precision)
       if (priceTag.textContent !== label) priceTag.textContent = label
       if (mobile) {
         updateCandleTimer()
-        const candleX = chart.convertToPixel({ xAxisIndex: 0 }, bar.t) as number
+        const candleX = x
         const available = priceGuide.clientWidth - priceTag.offsetWidth
         const half = candleTimer.offsetWidth / 2 + 2
         candleTimer.style.left = Math.max(half, Math.min(available - half, (candleX - plotLeft + available) / 2)) + 'px'
       }
     }
-  })
+    if (glide && showCandle && !motionFrame && !document.hidden && !reducedMotion.matches) {
+      motionFrame = requestAnimationFrame(time => { motionFrame = 0; paintLive(time) })
+    }
+  }
+  chart.on('rendered', () => paintLive(performance.now()))
   let style: Style = 'Candlestick',
     indicators: Indicator[] = [],
     structural = true,
@@ -286,8 +337,10 @@ export function canvas(
     event.stopPropagation()
   }
   const gestures = new AbortController()
+  document.addEventListener('visibilitychange', () => { resetMotion(); invalidate() }, {signal: gestures.signal})
   const listener = { capture: true, passive: false, signal: gestures.signal }
   viewport.addEventListener('change', () => {
+    resetMotion()
     mobile = viewport.matches
     plotLeft = mobile ? -4 : 12
     plotRight = mobile ? 0 : 66
@@ -508,7 +561,7 @@ export function canvas(
       return values.length + '|' + values[0]?.[0] + '|' + values.at(-1)?.join(',')
     })
     const previewVisible = mobile && previewEnd !== undefined && previewEnd > bar.t
-    const guideData = [[bar.t, bar.c, 0, Number(previewVisible)]]
+    const guideData = [[bar.t, bar.c, 0, Number(previewVisible), bar.l, bar.h]]
     if (previewVisible) guideData.push([previewEnd, bar.c, 1, 1])
     const next = [start, end, signatures.join('#'), bar.t, previewVisible ? previewEnd : '', bar.c, host.clientWidth, host.clientHeight,
       JSON.stringify(marks), alarms.join(), active.map((t) => t.id).join(), trends.length].join('|')
@@ -525,7 +578,7 @@ export function canvas(
         {
           ...config?.series[n],
           id: key === 'close' ? style : key,
-          data: values,
+          data: mobile && key === 'candle' ? values.slice(0, -1) : values,
           ...(key === 'candle' ? { barWidth: candleWidth() } : {}),
           ...(n === 0
             ? {
@@ -553,6 +606,7 @@ export function canvas(
         }
       ]
     })
+    hasAxes = true
     chart.setOption(
       {
         ...config,
@@ -575,7 +629,8 @@ export function canvas(
           id: 'candle-guide',
           ...(structural ? {
             type: 'custom', z: 1, silent: true, clip: true, tooltip: { show: false },
-            encode: { x: 0, y: -1 },
+            // Include the overlaid candle’s true extrema in the price scale.
+            encode: { x: 0, y: mobile && style === 'Candlestick' ? [4, 5] : -1 },
             renderItem: (params: { coordSys: { x: number; y: number; width: number; height: number } }, api: {
               value: (dimension: number) => number; coord: (point: number[]) => number[]
             }) => {
@@ -633,7 +688,21 @@ export function canvas(
   })
   resize.observe(host)
   return {
+    resetMotion,
     update(price: number, ts?: number, offset?: number) {
+      const bar = data.bars.at(-1)
+      const now = performance.now()
+      if (bar && mobile && style === 'Candlestick') {
+        const fresh = ts === undefined || Date.now() + (offset ?? clockOffset) - ts < 400
+        if (document.hidden || reducedMotion.matches || !fresh || now - lastArrival > 500) {
+          glide = undefined
+        } else if (liveBarTime !== bar.t || previous !== bar.c) {
+          const from = liveBarTime === bar.t ? displayed ?? bar.o : bar.o
+          glide = from === bar.c ? undefined : {from, to:bar.c, start:now}
+        }
+        liveBarTime = bar.t
+        lastArrival = now
+      }
       if (ts !== undefined) {
         clockOffset = offset ?? ts - Date.now()
       }
@@ -652,6 +721,7 @@ export function canvas(
       invalidate()
     },
     settings(s: Style, i: Indicator[]) {
+      if (s !== style) resetMotion()
       style = s
       indicators = i
       structural = true
@@ -719,6 +789,9 @@ export function canvas(
       window.clearTimeout(resultTimeout)
       resultCard?.remove()
       window.clearInterval(countdown)
+      resetMotion()
+      wick.remove()
+      body.remove()
       gestures.abort()
       cancelAnimationFrame(pinchFrame)
       cancelAnimationFrame(frame)

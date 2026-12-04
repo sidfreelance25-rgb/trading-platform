@@ -226,6 +226,7 @@ export function MarketChart({
       current.onclose = () => {
         clearTimeout(watchdog)
         if (!abort.signal.aborted) {
+          plot.resetMotion()
           onStatus(false)
           setStatus('Reconnecting')
           retry = window.setTimeout(connect, 1000)

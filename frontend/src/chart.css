@@ -228,3 +228,10 @@
   .mobile-trade-result[data-outcome=WIN] strong { color: var(--plot-up); }
   .mobile-trade-result[data-outcome=LOSS] strong { color: var(--plot-down); }
 }
+
+.live-candle-body, .live-candle-wick {
+  position: absolute;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.live-candle-wick { width: 1px; }

@@ -19,6 +19,7 @@ import './navigator.css'
 import './mobile.css'
 import { AccountPicker, type TradingAccount } from './AccountPicker'
 import { ActiveTradeCards } from './ActiveTradeCards'
+import { MobileTrades } from './MobileTrades'
 import { MobileExpiry } from './MobileExpiry'
 import { HomePanel, TradesPanel, FundedPanel, HelpPanel, type QueuedOrder } from './NavigatorPanels'
 import { MarketPicker } from './MarketPicker'
@@ -407,8 +408,8 @@ function App() {
               onClick={() => { if (name === 'Trades') setTradeSection('Active'); showMobile(name) }}><Icon size={22} aria-hidden="true"/></button>
           })}
         </nav>}
-        {mobilePage && <section className="mobile-screen drawer-body" aria-labelledby="mobile-screen-title">
-          <h2 id="mobile-screen-title">{mobileScreen}</h2>
+        {mobilePage && <section className={"mobile-screen drawer-body" + (mobileScreen==='Trades' ? ' mobile-trades' : '')} aria-labelledby="mobile-screen-title">
+          <h2 id="mobile-screen-title">{mobileScreen === 'Trades' && <button aria-label="Back to chart" onClick={()=>showMobile('Chart')}><ChevronLeft size={20}/></button>}{mobileScreen}</h2>
           {mobileScreen === 'Home' && <>
             {account ? <div className="mobile-account nav-card">
               <button className="balance" aria-label="Wallet activity" onClick={() => accountPage('wallet')}>
@@ -427,8 +428,8 @@ function App() {
             <HomePanel key={email || 'visitor'} account={account} trades={account ? predictions : []}/>
           </>}
           {mobileScreen === 'Trades' && (account ?
-            <TradesPanel mobile section={tradeSection} select={setTradeSection} trades={predictions} orders={orders}
-              cancel={cancelOrder} explore={() => showMobile('Market')} offset={offset.current}/> :
+            <MobileTrades key={account.id} historyFirst={tradeSection==='History'} trades={predictions} orders={orders}
+              cancel={cancelOrder} offset={offset.current}/> :
             <><p>Sign in to view your trades and orders.</p><a className="secondary-button" href="/login">Sign in</a></>)}
           {mobileScreen === 'Funded' && <FundedPanel/>}
           {mobileScreen === 'Help' && <HelpPanel/>}

@@ -9,14 +9,25 @@ function difference(trade:Prediction, value:number) {
   const step = 10 ** (5 - pricePrecision(trade.instrument))
   return Math.round(value / step) - Math.round(trade.entry / step)
 }
+export function TradeRow({trade, net, timing}: {trade:Prediction; net?:number; timing:string}) {
+  return <span className="trade-row">
+    <span className="trade-symbol" aria-hidden="true">$</span>
+    <span className="trade-row-info">
+      <span className="trade-row-meta"><span>{trade.instrument.replace(/^([A-Z]{3})([A-Z]{3})-OTC$/, '$1/$2 OTC')} · {trade.payoutBps/100}%</span><span>{timing}</span></span>
+      <span className="trade-row-values"><span className={trade.direction==='UP'?'positive':'negative'}>{units(trade.stake)} {trade.direction==='UP'?'↑':'↓'}</span>
+        <b className={net === undefined || net === 0 ? '' : net > 0 ? 'positive' : 'negative'}>{net === undefined ? '—' : signed(net)}</b></span>
+      <small className="record-account-badge">{trade.accountType.toUpperCase()}</small>
+    </span>
+  </span>
+}
 export function TradeCloseDetails({trade:t}:{trade:Prediction}) {
-  return <details><summary>Trade details</summary>
+  return <>
     <p>#{t.id} · Opened {local(t.entryAt ?? new Date(t.entrySecond*1000).toISOString())} at {price(t.entry,t.instrument)}</p>
     {t.exit!==null && <p>Closed {local(t.settledAt ?? t.expiresAt)} at {price(t.exit,t.instrument)} · Difference {difference(t,t.exit)} points</p>}
     <p>Wallet credit {units(t.credit)}</p>
-  </details>
+  </>
 }
-export function ActiveTradeCards({trades,offset}:{trades:Prediction[];offset:number}) {
+export function ActiveTradeCards({trades,offset,compact=false}:{trades:Prediction[];offset:number;compact?:boolean}) {
   const active=trades.filter(t=>t.outcome==='OPEN')
   const ids=active.map(t=>t.id).join(',')
   const [quotes,setQuotes]=useState<Quote[]>([])
@@ -36,12 +47,12 @@ export function ActiveTradeCards({trades,offset}:{trades:Prediction[];offset:num
     const tick=window.setInterval(()=>setClock(Date.now()),250)
     return ()=>{controller.abort();clearTimeout(timer);clearInterval(tick)}
   },[ids])
-  return <section className="active-trade-list"><h3>Active trades · {active.length}</h3>
-    {active.map(t=><TradeCard key={t.id} trade={t} quote={quotes.find(q=>q.tradeId===t.id)} now={clock+offset}/>)}
-    {!active.length && <p>No active Fixed Time trades.</p>}
+  return <section className="active-trade-list"><h3>{compact?'Active':'Active trades · '+active.length}</h3>
+    {active.map(t=><TradeCard key={t.id} trade={t} compact={compact} quote={quotes.find(q=>q.tradeId===t.id)} now={clock+offset}/>)}
+    {!active.length && <p className="trade-empty">{compact?'No active trades on this account':'No active Fixed Time trades.'}</p>}
   </section>
 }
-function TradeCard({trade:t,quote:q,now}:{trade:Prediction;quote?:Quote;now:number}) {
+function TradeCard({trade:t,quote:q,now,compact}:{compact:boolean;trade:Prediction;quote?:Quote;now:number}) {
   const [confirm,setConfirm]=useState<Confirmation>()
   const [message,setMessage]=useState('')
   const [busy,setBusy]=useState(false)
@@ -64,7 +75,7 @@ function TradeCard({trade:t,quote:q,now}:{trade:Prediction;quote?:Quote;now:numb
     }catch(err){setMessage(errorText(err));if(err instanceof APIError && err.status<500)setConfirm(undefined)}
     finally{locked.current=false;setBusy(false)}
   }
-  return <article className="nav-card">
+  const content = <>
     <strong>{t.instrument} <span className="record-account-badge">{t.accountType.toUpperCase()}</span> · {t.direction} · {Math.floor(remaining/60)}:{String(remaining%60).padStart(2,'0')}</strong>
     <small>Stake {units(t.stake)} · Payout rate {t.payoutBps/100}%</small>
     {q && q.current>0 && <small>Return if expiry were now {units(q.projected)}</small>}
@@ -85,5 +96,9 @@ function TradeCard({trade:t,quote:q,now}:{trade:Prediction;quote?:Quote;now:numb
       <button disabled={busy} onClick={()=>setConfirm(undefined)}>Cancel</button>
     </div>}
     {message && <small role="status">{message}</small>}
-  </article>
+  </>
+  if (compact) return <details className="trade-record"><summary><TradeRow trade={t}
+    timing={remaining+'s left'} net={q && q.current>0 ? q.projected-t.stake : undefined}/></summary>
+    <div className="trade-record-details">{content}</div></details>
+  return <article className="nav-card">{content}</article>
 }

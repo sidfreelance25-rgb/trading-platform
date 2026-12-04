@@ -482,7 +482,7 @@ try {
   await amount.fill('27')
   const canvas = await page.locator('.chart-canvas canvas').first().elementHandle()
   await tab('Trades').click()
-  await page.getByRole('button', { name: 'Pending', exact: true }).waitFor()
+  await page.getByRole('navigation', { name: 'Trade products' }).waitFor()
   await tab('Chart').click()
   assert.ok(await canvas.evaluate(element => element.isConnected))
   assert.equal(await amount.inputValue(), '27')
@@ -533,7 +533,7 @@ try {
   assert.equal(queued.status(), 201)
   assert.equal((await page.request.put(base + '/api/v1/trading-accounts/selected', {data:{type:'real'}})).status(), 409)
   await tab('Trades').click()
-  await page.getByRole('button', { name: 'Pending', exact: true }).click()
+  await page.locator('.trade-orders summary').filter({hasText:'Pending orders'}).click()
   const [cancelled] = await Promise.all([
     page.waitForResponse(response => response.request().method() === 'DELETE' && response.url().includes('/api/v1/orders/')),
     page.getByRole('button', { name: 'Cancel order', exact: true }).click(),
@@ -626,8 +626,13 @@ try {
     assert.equal(repeatClosed.status(),409)
     await salePage.reload()
     await salePage.getByRole('button',{name:'Trades',exact:true}).click()
-    await salePage.getByRole('button',{name:'History',exact:true}).click()
-    await salePage.getByText(/Sold early · Net/).waitFor()
+    const history = salePage.locator('.trade-overview section').filter({has:salePage.getByRole('heading',{name:'History',exact:true})})
+    await history.locator('summary').first().click()
+    await history.getByText('Sold early',{exact:true}).waitFor()
+    await history.getByRole('button',{name:'Clear history'}).click()
+    await history.getByText('History cleared from this view.').waitFor()
+    await history.getByRole('button',{name:'Restore history'}).click()
+    assert.ok(await history.locator('.trade-record').count())
   } finally { await saleContext.close() }
   console.log('Mobile workspace passed: desktop content parity, six tabs, sizing, pair selection, chart continuity, and pending orders.')
   assert.deepEqual(runtimeErrors, [])

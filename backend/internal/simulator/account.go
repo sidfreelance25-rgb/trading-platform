@@ -353,6 +353,8 @@ func (s *Service) tradingAccounts(w http.ResponseWriter, r *http.Request) error 
 		return err
 	}
 	type summary struct {
+		Owner       string `json:"owner"`
+		OwnerID     int64  `json:"ownerId,string"`
 		Type        string `json:"type"`
 		Name        string `json:"name"`
 		Balance     *int64 `json:"balance"`
@@ -360,8 +362,8 @@ func (s *Service) tradingAccounts(w http.ResponseWriter, r *http.Request) error 
 		Unavailable string `json:"unavailable,omitempty"`
 	}
 	writeJSON(w, 200, []summary{
-		{Type: "demo", Name: "Practice account", Balance: &user.Balance, Selected: user.Workspace == "demo"},
-		{Type: "real", Name: "Broker account", Selected: user.Workspace == "real", Unavailable: "No broker connected"},
+		{Owner: user.Email, OwnerID: user.ID, Type: "demo", Name: "Practice account", Balance: &user.Balance, Selected: user.Workspace == "demo"},
+		{Owner: user.Email, OwnerID: user.ID, Type: "real", Name: "Broker account", Selected: user.Workspace == "real", Unavailable: "No broker connected"},
 	})
 	return nil
 }

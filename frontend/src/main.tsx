@@ -70,7 +70,7 @@ function TradingWorkspace() {
   if (!mode) return <p role="status">{error || 'Loading trading account…'}</p>
   if (mode === 'demo') return <App/>
   return <main className="real-workspace">
-    <header><strong>Broker account · REAL</strong><AccountPicker balance={null} real/></header>
+    <header><AccountPicker balance={null} real/></header>
     <section><h1>Real account</h1><p>No broker connected. Live balances, prices and trading are unavailable.</p>
       <button type="button" onClick={async () => {
         try { await api('/auth/logout', {method:'POST', body:'{}'}); location.assign('/') }
@@ -370,8 +370,7 @@ function App() {
         <Brand/><nav className="mode-tabs" aria-label="Trading mode"><span aria-current="true">Fixed Time</span></nav>
         <div className="account-tools">
           {account ? <>
-            <button className="balance" onClick={()=>accountPage('wallet')}><Wallet size={17} /><span><small>{account?.email.endsWith('@guest.invalid') ? 'Demo balance' : 'Wallet balance'}</small><strong>{units(account.balance)}</strong></span></button>
-            {desktop && <AccountPicker key={account.email} balance={account.balance}/>}
+            {desktop && <AccountPicker key={account.email} balance={account.balance} onWallet={()=>accountPage('wallet')}/>}
             <div className="funding-actions header-funding">
               <a className="primary-button" href="/wallet/deposit">Deposit</a>
               <a className="secondary-button" href="/wallet/withdraw">Withdrawal</a>
@@ -441,10 +440,7 @@ function App() {
           data-mobile-background={!desktop && (mobilePage || tab !== 'trade')} inert={!desktop && (mobilePage || tab !== 'trade')}>
           <div className="chart-column">
           {!desktop && <header className="mobile-chart-header">
-            {account ? <div className="mobile-account-choice"><button className="balance" aria-label="Wallet activity" onClick={()=>accountPage('wallet')}>
-              <Wallet size={16}/><small>Demo</small>
-              <strong>{units(account.balance)}</strong>
-            </button><AccountPicker key={account.email} balance={account.balance}/></div> : <a href="/login">Sign in</a>}
+            {account ? <AccountPicker key={account.email} balance={account.balance} onWallet={()=>accountPage('wallet')}/> : <a href="/login">Sign in</a>}
             <a className="primary-button" href="/wallet/deposit">Deposit</a>
           </header>}
           {market ? <Suspense fallback={<p>Loading chart…</p>}><MarketChart key={account?.email ?? "visitor"} accountType={account ? "demo" : undefined} accountId={account?.id} pinOwner={account?.email ?? "visitor"} instrument={market} markets={markets} predictions={account ? predictions : []}

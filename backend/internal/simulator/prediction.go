@@ -12,6 +12,7 @@ import (
 )
 
 type prediction struct {
+	AccountType string     `json:"accountType"`
 	ParentID    int64      `json:"parentId,omitempty"`
 	ID          int64      `json:"id"`
 	Instrument  string     `json:"instrument"`
@@ -30,7 +31,7 @@ type prediction struct {
 	Credit      int64      `json:"credit"`
 }
 
-const predictionFields = `coalesce(parent_id,0),id,instrument,direction,stake,duration,payout_bps,entry,entry_second,COALESCE(entry_at,expires_at-duration*interval '1 second'),settled_at,expires_at,outcome,exit,exit_second,credit`
+const predictionFields = `'demo'::text,coalesce(parent_id,0),id,instrument,direction,stake,duration,payout_bps,entry,entry_second,COALESCE(entry_at,expires_at-duration*interval '1 second'),settled_at,expires_at,outcome,exit,exit_second,credit`
 
 const maxTradeDuration = 14400
 
@@ -93,7 +94,7 @@ func (s *Service) placePrediction(w http.ResponseWriter, r *http.Request) error 
 	// This lock serializes duplicate requests and concurrent debits for the account.
 	var balance int64
 	var suspended bool
-	if err := tx.QueryRow(ctx, "SELECT balance,(suspended OR deleted_at IS NOT NULL OR role<>'user') FROM simulator.accounts WHERE id=$1 FOR UPDATE", user.ID).Scan(&balance, &suspended); err != nil {
+	if err := tx.QueryRow(ctx, "SELECT balance,(suspended OR deleted_at IS NOT NULL OR workspace<>'demo' OR role<>'user') FROM simulator.accounts WHERE id=$1 FOR UPDATE", user.ID).Scan(&balance, &suspended); err != nil {
 		return err
 	}
 	if suspended {

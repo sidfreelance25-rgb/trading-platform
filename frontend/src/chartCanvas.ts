@@ -32,7 +32,8 @@ export function canvas(
   precision: number,
   onHistory: (v: boolean) => void,
   onAlarm: (p: number) => void,
-  loadEarlier: () => void
+  loadEarlier: () => void,
+  alertKey?: string
 ) {
   const chart = init(host, undefined, { renderer: 'canvas', devicePixelRatio: Math.max(1, window.devicePixelRatio || 1) })
   const css = getComputedStyle(host)
@@ -146,6 +147,17 @@ export function canvas(
     alarms: number[] = [],
     tool = 'pan',
     pending: Point | undefined
+  if (alertKey) {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(alertKey) ?? '[]')
+      if (Array.isArray(saved)) alarms = saved.filter(Number.isFinite)
+    } catch { /* Storage is optional. */ }
+  }
+  function saveAlerts() {
+    if (alertKey) {
+      try { sessionStorage.setItem(alertKey, JSON.stringify(alarms)) } catch { /* Keep alerts in memory. */ }
+    }
+  }
   const trends: Point[][] = []
   let keys: string[] = [],
     follow = true,
@@ -374,6 +386,7 @@ export function canvas(
     const p = chart.convertFromPixel({ gridIndex: 0 }, xy) as Point
     if (tool === 'alarm') {
       alarms.push(p[1])
+      saveAlerts()
       invalidate()
     }
     if (tool === 'trend') {
@@ -708,6 +721,7 @@ export function canvas(
       }
       if (previous !== undefined) {
         const old = previous
+        const count = alarms.length
         alarms = alarms.filter((level) => {
           if (old !== price && (old - level) * (price - level) <= 0) {
             onAlarm(level)
@@ -716,6 +730,7 @@ export function canvas(
           }
           return true
         })
+        if (count !== alarms.length) saveAlerts()
       }
       previous = price
       invalidate()
@@ -737,6 +752,7 @@ export function canvas(
     },
     clear() {
       alarms = []
+      saveAlerts()
       invalidate()
     },
     live() {

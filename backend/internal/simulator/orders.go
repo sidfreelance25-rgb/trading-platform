@@ -38,7 +38,7 @@ func (s *Service) scheduleOrder(w http.ResponseWriter, r *http.Request) error {
 	defer tx.Rollback(ctx)
 	var balance int64
 	var restricted bool
-	if e = tx.QueryRow(ctx, "SELECT balance,suspended OR deleted_at IS NOT NULL OR role<>'user' FROM simulator.accounts WHERE id=$1 FOR UPDATE", u.ID).Scan(&balance, &restricted); e != nil {
+	if e = tx.QueryRow(ctx, "SELECT balance,suspended OR deleted_at IS NOT NULL OR workspace<>'demo' OR role<>'user' FROM simulator.accounts WHERE id=$1 FOR UPDATE", u.ID).Scan(&balance, &restricted); e != nil {
 		return e
 	}
 	if restricted {
@@ -169,7 +169,7 @@ func (s *Service) checkOrder(ctx context.Context, now int64) error {
 	} else {
 		var balance int64
 		var blocked bool
-		if e = tx.QueryRow(ctx, "SELECT balance,suspended OR deleted_at IS NOT NULL OR role<>'user' FROM simulator.accounts WHERE id=$1 FOR UPDATE", uid).Scan(&balance, &blocked); e != nil {
+		if e = tx.QueryRow(ctx, "SELECT balance,suspended OR deleted_at IS NOT NULL OR workspace<>'demo' OR role<>'user' FROM simulator.accounts WHERE id=$1 FOR UPDATE", uid).Scan(&balance, &blocked); e != nil {
 			return e
 		}
 		var trade prediction

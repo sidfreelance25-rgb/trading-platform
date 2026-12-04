@@ -64,6 +64,8 @@ func (s *Service) Routes(r interface{ Handle(string, http.Handler) }) {
 	s.route(mux, "POST /api/v1/auth/login", s.login)
 	s.route(mux, "POST /api/v1/admin/login", s.adminLogin)
 	s.route(mux, "POST /api/v1/auth/logout", s.logout)
+	s.route(mux, "PUT /api/v1/trading-accounts/selected", s.selectTradingAccount)
+	s.route(mux, "GET /api/v1/trading-accounts", s.tradingAccounts)
 	s.route(mux, "GET /api/v1/me", s.me)
 	s.route(mux, "DELETE /api/v1/me", s.closeOwnAccount)
 	s.route(mux, "GET /api/v1/auth/sessions", s.sessions)
@@ -111,6 +113,13 @@ func (s *Service) route(mux *http.ServeMux, pattern string, f func(http.Response
 			defer s.observeAPI(time.Now())
 		}
 		w.Header().Set("Cache-Control", "no-store")
+		// Legacy clients omit the account type and use this virtual wallet.
+		for _, scope := range []string{r.Header.Get("X-Trading-Account"), r.URL.Query().Get("accountType")} {
+			if scope != "" && scope != "demo" {
+				writeJSON(w, http.StatusConflict, map[string]string{"error": "This service supports Demo accounts only."})
+				return
+			}
+		}
 		// Browser mutations require JSON, which also forces a preflight on cross-origin requests.
 		if r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodDelete {
 			if r.Header.Get("Content-Type") != "application/json" {

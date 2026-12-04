@@ -17,6 +17,7 @@ import './workspace.css'
 import './theme.css'
 import './navigator.css'
 import './mobile.css'
+import { AccountPicker, type TradingAccount } from './AccountPicker'
 import { ActiveTradeCards } from './ActiveTradeCards'
 import { MobileExpiry } from './MobileExpiry'
 import { HomePanel, TradesPanel, FundedPanel, HelpPanel, type QueuedOrder } from './NavigatorPanels'
@@ -29,6 +30,56 @@ type Drawer = typeof sections[number][0] | 'Indicators' | 'Drawing tools'
 
 const minDuration = 5
 const maxDuration = 60
+
+function TradingWorkspace() {
+  const [mode, setMode] = useState<'demo' | 'real'>()
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let current: AbortController | undefined
+    async function refresh() {
+      current?.abort()
+      const controller = new AbortController()
+      current = controller
+      try {
+        const accounts = await api<TradingAccount[]>('/trading-accounts', {signal: controller.signal})
+        if (controller.signal.aborted) return
+        const selected = accounts.find(account => account.selected)
+        if (!selected) throw new Error('No trading account selected.')
+        setMode(selected.type)
+        setError('')
+      } catch (err) {
+        if (controller.signal.aborted) return
+        if (err instanceof APIError && err.status === 401) { setMode('demo'); setError('') }
+        else { setMode(undefined); setError(errorText(err)) }
+      }
+    }
+    function storage(event: StorageEvent) { if (event.key === 'trading-account-change') void refresh() }
+    void refresh()
+    window.addEventListener('storage', storage)
+    window.addEventListener('focus', refresh)
+    window.addEventListener('trading-account-change', refresh)
+    const timer = window.setInterval(refresh, 10000)
+    return () => {
+      current?.abort()
+      window.clearInterval(timer)
+      window.removeEventListener('storage', storage)
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('trading-account-change', refresh)
+    }
+  }, [])
+  if (!mode) return <p role="status">{error || 'Loading trading account…'}</p>
+  if (mode === 'demo') return <App/>
+  return <main className="real-workspace">
+    <header><strong>Broker account · REAL</strong><AccountPicker balance={null} real/></header>
+    <section><h1>Real account</h1><p>No broker connected. Live balances, prices and trading are unavailable.</p>
+      <button type="button" onClick={async () => {
+        try { await api('/auth/logout', {method:'POST', body:'{}'}); location.assign('/') }
+        catch (err) { setError(errorText(err)) }
+      }}>Sign out</button>
+      {error && <p role="alert">{error}</p>}
+    </section>
+  </main>
+}
 
 function App() {
   const [markets, setMarkets] = useState<Instrument[]>([])
@@ -320,6 +371,7 @@ function App() {
         <div className="account-tools">
           {account ? <>
             <button className="balance" onClick={()=>accountPage('wallet')}><Wallet size={17} /><span><small>{account?.email.endsWith('@guest.invalid') ? 'Demo balance' : 'Wallet balance'}</small><strong>{units(account.balance)}</strong></span></button>
+            {desktop && <AccountPicker key={account.email} balance={account.balance}/>}
             <div className="funding-actions header-funding">
               <a className="primary-button" href="/wallet/deposit">Deposit</a>
               <a className="secondary-button" href="/wallet/withdraw">Withdrawal</a>
@@ -389,13 +441,13 @@ function App() {
           data-mobile-background={!desktop && (mobilePage || tab !== 'trade')} inert={!desktop && (mobilePage || tab !== 'trade')}>
           <div className="chart-column">
           {!desktop && <header className="mobile-chart-header">
-            {account ? <button className="balance" aria-label="Wallet activity" onClick={()=>accountPage('wallet')}>
-              <Wallet size={16}/><small>{account.email.endsWith('@guest.invalid') ? 'Demo' : 'Balance'}</small>
+            {account ? <div className="mobile-account-choice"><button className="balance" aria-label="Wallet activity" onClick={()=>accountPage('wallet')}>
+              <Wallet size={16}/><small>Demo</small>
               <strong>{units(account.balance)}</strong>
-            </button> : <a href="/login">Sign in</a>}
+            </button><AccountPicker key={account.email} balance={account.balance}/></div> : <a href="/login">Sign in</a>}
             <a className="primary-button" href="/wallet/deposit">Deposit</a>
           </header>}
-          {market ? <Suspense fallback={<p>Loading chart…</p>}><MarketChart pinOwner={account?.email ?? "visitor"} instrument={market} markets={markets} predictions={account ? predictions : []}
+          {market ? <Suspense fallback={<p>Loading chart…</p>}><MarketChart key={account?.email ?? "visitor"} accountType={account ? "demo" : undefined} accountId={account?.id} pinOwner={account?.email ?? "visitor"} instrument={market} markets={markets} predictions={account ? predictions : []}
             previewDuration={!desktop && (orderMode !== 'instant' || expiryMode === 'Timer') ? duration : undefined}
             previewExpiry={!desktop && orderMode === 'instant' && expiryMode === 'Time' && expiry !== null ? expiry * 1000 : undefined}
             mobileHistory={desktop ? undefined : account
@@ -519,7 +571,7 @@ function RecentTrades({ predictions, onViewAll }: { predictions: Prediction[]; o
     {predictions.length ? <ul>{predictions.map(trade => {
       const net = trade.credit - trade.stake
       return <li key={trade.id}>
-        <span><strong>{trade.instrument}</strong><small>{trade.direction === 'UP' ? 'Up' : 'Down'} · {units(trade.stake)}</small></span>
+        <span><strong>{trade.instrument} <span className="record-account-badge">{trade.accountType.toUpperCase()}</span></strong><small>{trade.direction === 'UP' ? 'Up' : 'Down'} · {units(trade.stake)}</small></span>
         <span className="recent-trade-result">
           <span className={'outcome ' + trade.outcome.toLowerCase()}>
             {trade.outcome === 'OPEN' ? 'Open' : settledLabels[trade.outcome]}
@@ -549,7 +601,7 @@ function Positions({ predictions, offset }: { predictions: Prediction[]; offset:
     <tbody>{predictions.map(item => {
       const seconds = Math.max(0, Math.ceil((Date.parse(item.expiresAt) - clock) / 1000))
       return <tr key={item.id}>
-        <td>{item.instrument}</td><td className={item.direction === 'UP' ? 'positive' : 'negative'}>{item.direction === 'UP' ? 'Up' : 'Down'}</td>
+        <td>{item.instrument} <span className="record-account-badge">{item.accountType.toUpperCase()}</span></td><td className={item.direction === 'UP' ? 'positive' : 'negative'}>{item.direction === 'UP' ? 'Up' : 'Down'}</td>
         <td>{units(item.stake)}</td><td>{price(item.entry, item.instrument)}</td><td>{item.exit === null ? '—' : price(item.exit, item.instrument)}</td>
         <td><span className={'outcome ' + item.outcome.toLowerCase()}>{item.outcome === 'OPEN' ? (seconds ? seconds + 's left' : 'Settling') :
           settledLabels[item.outcome]}</span></td>
@@ -574,7 +626,7 @@ const path = location.pathname
 const pages: Record<string, [string, React.ReactNode]> = {
   '/': ['Currency trading', <Landing/>],
   '/chart-demo': ['Chart demo', <ChartDemo/>],
-  '/trade': ['Trading terminal', <App/>],
+  '/trade': ['Trading terminal', <TradingWorkspace/>],
   '/login': ['Sign in', <AuthPage register={false}/>],
   '/register': ['Create account', <AuthPage register/>],
   '/profile': ['My profile', <Profile/>],

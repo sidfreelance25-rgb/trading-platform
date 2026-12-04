@@ -65,7 +65,7 @@ function TradeCard({trade:t,quote:q,now}:{trade:Prediction;quote?:Quote;now:numb
     finally{locked.current=false;setBusy(false)}
   }
   return <article className="nav-card">
-    <strong>{t.instrument} · {t.direction} · {Math.floor(remaining/60)}:{String(remaining%60).padStart(2,'0')}</strong>
+    <strong>{t.instrument} <span className="record-account-badge">{t.accountType.toUpperCase()}</span> · {t.direction} · {Math.floor(remaining/60)}:{String(remaining%60).padStart(2,'0')}</strong>
     <small>Stake {units(t.stake)} · Payout rate {t.payoutBps/100}%</small>
     {q && q.current>0 && <small>Return if expiry were now {units(q.projected)}</small>}
     <details><summary>Trade #{t.id}</summary>

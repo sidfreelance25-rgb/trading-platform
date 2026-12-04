@@ -105,7 +105,7 @@ func (s *Service) sellTrade(w http.ResponseWriter, r *http.Request) error {
 	}
 	defer tx.Rollback(ctx)
 	var allowed bool
-	if e = tx.QueryRow(ctx, "SELECT role='user' AND NOT suspended AND deleted_at IS NULL FROM simulator.accounts WHERE id=$1 FOR UPDATE", u.ID).Scan(&allowed); e != nil {
+	if e = tx.QueryRow(ctx, "SELECT role='user' AND workspace='demo' AND NOT suspended AND deleted_at IS NULL FROM simulator.accounts WHERE id=$1 FOR UPDATE", u.ID).Scan(&allowed); e != nil {
 		return e
 	}
 	if !allowed {

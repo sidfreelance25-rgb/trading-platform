@@ -213,3 +213,28 @@
   .active-trade-list button,.trade-confirm button { min-height:36px; padding:5px 10px; background:var(--control-bg); color:var(--contrast-primary); border:1px solid var(--line); border-radius:6px; }
   .trade-confirm { display:grid; gap:5px; }
 }
+
+.mobile-account-choice, .trading-account-options button {
+  display: flex;
+  align-items: center;
+}
+.trading-account-choice { position: relative; }
+.trading-account-choice > button { min-width: 40px; min-height: 40px; }
+.trading-account-options {
+  position: absolute; top: 100%; right: 0; z-index: 30;
+  width: min(280px, calc(100vw - 16px)); padding: 6px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--surface-basement);
+}
+.trading-account-options button { width: 100%; gap: 8px; text-align: left; padding: 10px; }
+.trading-account-options button span { flex: 1; }
+.trading-account-options small { display: block; }
+.chart-account-badge, .record-account-badge { font-size: 10px; font-weight: 700; letter-spacing: .04em; }
+.chart-account-badge { position: absolute; right: 8px; top: 8px; pointer-events: none; background: var(--plot-bg); color: var(--plot-ink); padding: 2px 5px; border-radius: 4px; }
+@media (max-width: 700px) {
+  .mobile-chart-header { position: relative; z-index: 6; }
+  .mobile-chart-header .trading-account-choice { position: static; }
+  .mobile-chart-header .trading-account-options { left: 7px; right: auto; }
+}
+.real-workspace { max-width: 760px; margin: 0 auto; padding: 12px; }
+.real-workspace header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); }
+.real-workspace section:not(.trading-account-options) { padding-block: 2rem; }

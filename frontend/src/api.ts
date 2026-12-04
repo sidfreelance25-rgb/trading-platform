@@ -5,8 +5,9 @@ export type Instrument = {
   category?: InstrumentCategory
   id: string; name: string; enabled: boolean; payoutBps: number; source: string; modelVersion: string;
 }
-export type Account = { email: string; role: string; balance: number; version: number }
+export type Account = { id: string; email: string; role: string; balance: number; version: number }
 export type Prediction = {
+  accountType: 'demo' | 'real';
   id: number; instrument: string; direction: 'UP' | 'DOWN'; stake: number; duration: number;
   payoutBps: number; entry: number; entrySecond: number; entryAt?: string; settledAt?: string | null; expiresAt: string;
   outcome: 'OPEN' | 'WIN' | 'LOSS' | 'REFUND' | 'SOLD'; exit: number | null; exitSecond: number | null; credit: number;
@@ -24,10 +25,15 @@ export class APIError extends Error {
 }
 
 export async function api<T>(path: string, options?: RequestInit): Promise<T> {
+  const headers = new Headers(options?.headers)
+  if (options?.body) headers.set('Content-Type', 'application/json')
+  if (!headers.has('X-Trading-Account') && /^\/(predictions|orders|sale-quotes|wallet)(?:[/?]|$)/.test(path)) {
+    headers.set('X-Trading-Account', 'demo')
+  }
   const response = await fetch('/api/v1' + path, {
     ...options,
     signal: options?.signal ?? AbortSignal.timeout(10000),
-    headers: options?.body ? { 'Content-Type': 'application/json' } : undefined,
+    headers,
   })
   if (response.status === 204) return undefined as T
   const data = await response.json().catch(() => null)

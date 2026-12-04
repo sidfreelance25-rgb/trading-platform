@@ -24,11 +24,12 @@ const openingBalance = 1_000_000
 const sessionLifetime = 12 * time.Hour
 
 type account struct {
-	ID      int64  `json:"-"`
-	Email   string `json:"email"`
-	Role    string `json:"role"`
-	Balance int64  `json:"balance"`
-	Version int64  `json:"version"`
+	Workspace string `json:"-"`
+	ID        int64  `json:"id,string"`
+	Email     string `json:"email"`
+	Role      string `json:"role"`
+	Balance   int64  `json:"balance"`
+	Version   int64  `json:"version"`
 }
 
 type credentials struct {
@@ -86,8 +87,12 @@ func validateCredentials(input credentials) (string, error) {
 }
 
 func (s *Service) demo(w http.ResponseWriter, r *http.Request) error {
-	user, err := s.identity(r)
+	user, err := s.sessionIdentity(r)
 	if err == nil {
+		if user.Workspace == "real" {
+			w.WriteHeader(204)
+			return nil
+		}
 		writeJSON(w, 200, user)
 		return nil
 	}
@@ -309,16 +314,24 @@ func (s *Service) logout(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Service) identity(r *http.Request) (account, error) {
+	user, err := s.sessionIdentity(r)
+	if err == nil && user.Workspace == "real" {
+		return account{}, problem(409, "Switch to Demo to access the virtual account.")
+	}
+	return user, err
+}
+
+func (s *Service) sessionIdentity(r *http.Request) (account, error) {
 	cookie, err := r.Cookie(s.cookie("").Name)
 	if err != nil {
 		return account{}, problem(401, "Sign in to continue.")
 	}
 	hash := sha256.Sum256([]byte(cookie.Value))
 	var user account
-	err = s.db.QueryRow(r.Context(), `SELECT a.id,a.email,a.role,a.balance,a.version
+	err = s.db.QueryRow(r.Context(), `SELECT a.id,a.email,a.role,a.balance,a.version,a.workspace
 		FROM simulator.sessions s JOIN simulator.accounts a ON a.id=s.account_id
 		WHERE s.token_hash=$1 AND s.expires_at>now() AND NOT a.suspended`, hash[:]).
-		Scan(&user.ID, &user.Email, &user.Role, &user.Balance, &user.Version)
+		Scan(&user.ID, &user.Email, &user.Role, &user.Balance, &user.Version, &user.Workspace)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return user, problem(401, "Sign in to continue.")
 	}
@@ -331,6 +344,73 @@ func (s *Service) me(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	writeJSON(w, 200, user)
+	return nil
+}
+
+func (s *Service) tradingAccounts(w http.ResponseWriter, r *http.Request) error {
+	user, err := s.sessionIdentity(r)
+	if err != nil {
+		return err
+	}
+	type summary struct {
+		Type        string `json:"type"`
+		Name        string `json:"name"`
+		Balance     *int64 `json:"balance"`
+		Selected    bool   `json:"selected"`
+		Unavailable string `json:"unavailable,omitempty"`
+	}
+	writeJSON(w, 200, []summary{
+		{Type: "demo", Name: "Practice account", Balance: &user.Balance, Selected: user.Workspace == "demo"},
+		{Type: "real", Name: "Broker account", Selected: user.Workspace == "real", Unavailable: "No broker connected"},
+	})
+	return nil
+}
+
+func (s *Service) selectTradingAccount(w http.ResponseWriter, r *http.Request) error {
+	user, err := s.sessionIdentity(r)
+	if err != nil {
+		return err
+	}
+	if user.Role != "user" {
+		return problem(403, "Customer account required.")
+	}
+	var input struct {
+		Type string `json:"type"`
+	}
+	if err := readJSON(w, r, &input); err != nil {
+		return err
+	}
+	if input.Type != "demo" && input.Type != "real" {
+		return problem(400, "Unknown account type.")
+	}
+	ctx := r.Context()
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var current string
+	if err := tx.QueryRow(ctx, "SELECT workspace FROM simulator.accounts WHERE id=$1 FOR UPDATE", user.ID).Scan(&current); err != nil {
+		return err
+	}
+	if current != input.Type {
+		var exposure bool
+		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM simulator.predictions WHERE account_id=$1 AND outcome='OPEN')
+			OR EXISTS(SELECT 1 FROM simulator.pending_orders WHERE account_id=$1 AND status='Pending')`, user.ID).Scan(&exposure)
+		if err != nil {
+			return err
+		}
+		if exposure {
+			return problem(409, "Settle active trades and cancel pending orders before switching accounts.")
+		}
+		if _, err := tx.Exec(ctx, "UPDATE simulator.accounts SET workspace=$2 WHERE id=$1", user.ID, input.Type); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
 
@@ -417,7 +497,7 @@ func (s *Service) resetWallet(w http.ResponseWriter, r *http.Request) error {
 	}
 	defer tx.Rollback(ctx)
 	var suspended bool
-	if err := tx.QueryRow(ctx, "SELECT balance,version,suspended FROM simulator.accounts WHERE id=$1 FOR UPDATE", user.ID).
+	if err := tx.QueryRow(ctx, "SELECT balance,version,suspended OR workspace<>'demo' FROM simulator.accounts WHERE id=$1 FOR UPDATE", user.ID).
 		Scan(&user.Balance, &user.Version, &suspended); err != nil {
 		return err
 	}

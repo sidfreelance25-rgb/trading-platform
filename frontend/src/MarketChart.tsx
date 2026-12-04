@@ -16,6 +16,8 @@ import { ChartData, overlays, type Bar, type Tick, type Indicator, type Style } 
 import './chart.css'
 
 type Props = {
+  accountId?: string
+  accountType?: 'demo' | 'real'
   pinOwner: string
   instrument: Instrument
   markets: Instrument[]
@@ -40,7 +42,7 @@ function fromServer(c: Candle, v: number): Bar {
 }
 type History = { sequence: number; candles: Candle[] }
 export function MarketChart({
-  pinOwner,
+  accountId, accountType, pinOwner,
   instrument,
   markets,
   predictions,
@@ -111,7 +113,8 @@ export function MarketChart({
     if (!host.current) return
     const data = new ChartData(interval),
       plot = canvas(host.current, data, pricePrecision(instrument.id), setBack, (p) =>
-        setNotice('Price alarm · ' + p.toFixed(pricePrecision(instrument.id))), loadEarlier
+        setNotice('Price alarm · ' + p.toFixed(pricePrecision(instrument.id))), loadEarlier,
+        accountId && accountType ? JSON.stringify(['price-alerts', accountId, accountType, instrument.id]) : undefined
       )
     engine.current = plot
     setStatus('Connecting')
@@ -276,7 +279,7 @@ export function MarketChart({
       engine.current = null
       onStatus(false)
     }
-  }, [instrument.id, interval, onClock, onQuote, onStatus, demo, light, feedUrl])
+  }, [instrument.id, interval, onClock, onQuote, onStatus, demo, light, feedUrl, accountId, accountType])
   useEffect(
     () => engine.current?.settings(style, indicators),
     [style, indicators, interval, instrument.id, light]
@@ -322,6 +325,7 @@ export function MarketChart({
       </div>
       <div className="ec-stage">
         <div className="chart-canvas" ref={host} />
+        {accountType && <span className="chart-account-badge">{accountType.toUpperCase()}</span>}
         {!mobileHistory && <div className="ec-pair">
           <MarketPicker key={pinOwner} owner={pinOwner} instrument={instrument} markets={markets} choose={onMarketChange}/>
         </div>}
@@ -399,6 +403,7 @@ export function ChartDemo() {
     const now = Date.now(),
       entry = quote.current
     const trade: Prediction = {
+      accountType: "demo",
       id: now,
       instrument: pair.id,
       direction: 'UP',

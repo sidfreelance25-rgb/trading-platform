@@ -163,7 +163,7 @@ export function canvas(
   const trends: Point[][] = []
   let keys: string[] = [],
     follow = true,
-    span = data.seconds * 1000 * (mobile ? 36 : 92),
+    span = data.seconds * 1000 * (mobile ? 30 : 92),
     previous: number | undefined
   let clockOffset = 0
   function updateCandleTimer() {
@@ -458,11 +458,22 @@ export function canvas(
       grid: grids,
       xAxis: panes.map((_, gridIndex) => ({
         type: 'time',
-        ...(mobile ? {axisLine: {show: false}, axisTick: {show: false}, splitNumber: Math.max(2, Math.floor(host.clientWidth / 88))} : {}),
+        ...(mobile ? {axisLine: {show: false}, axisTick: {show: false}, splitNumber: Math.max(2, Math.floor(host.clientWidth / 145))} : {}),
+        // Top-facing ticks extend the native time grid at the same timestamps.
+        ...(mobile && gridIndex === 0 ? {
+          position: 'top',
+          axisLine: {show: false, onZero: false},
+          axisTick: {show: true, length: Math.min(12, host.clientHeight * 0.03),
+            lineStyle: {color: new graphic.LinearGradient(0, 0, 0, 1, [
+              {offset: 0, color: 'transparent'}, {offset: 1, color: gridColor}
+            ]), opacity: 0.6}}
+        } : {}),
         min: () => Math.min(data.bars[0].t, (liveEnd ?? data.bars[0].t) - span),
         max: () => data.bars.at(-1)!.t + span * (restRoom + minRoom),
         gridIndex,
-        axisLabel: { show: gridIndex === panes.length - 1, color: ink, hideOverlap: true,
+        axisLabel: { show: gridIndex === panes.length - 1,
+          ...(mobile && gridIndex === 0 ? {inside: true, margin: host.clientHeight * parseFloat(grids[0].height) / 100 + 8} : {}),
+          color: ink, hideOverlap: true,
           ...(mobile ? {formatter: (ms: number) => localTime.format(ms), showMinLabel: false, showMaxLabel: false} : {}) },
         splitLine: { show: true, showMinLine: !mobile, showMaxLine: !mobile, lineStyle: { color: gridColor, opacity: 0.6 } }
       })),
@@ -476,7 +487,7 @@ export function canvas(
         ...(mobile ? {axisLine: {show: false}, axisTick: {show: false}} : {}),
         axisLabel: { color: ink, ...(mobile ? {inside: true, margin: 4, hideOverlap: true,
           ...(name === 'price' ? {formatter: (value: number) => value.toFixed(precision)} : {})} : {}) },
-        splitLine: { lineStyle: { color: gridColor } }
+        splitLine: { showMinLine: !mobile, lineStyle: { color: gridColor } }
       })),
       dataZoom: [{
         type: 'inside',
@@ -739,6 +750,7 @@ export function canvas(
     resizeTimer = window.setTimeout(() => {
       resizeTimer = 0
       if (chart.getWidth() === host.clientWidth && chart.getHeight() === host.clientHeight) return
+      if (mobile) structural = true
       chart.resize()
       invalidate()
     }, 32)

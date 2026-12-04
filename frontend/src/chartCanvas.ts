@@ -201,11 +201,10 @@ export function canvas(
   let audio: AudioContext | undefined
   const drawn = new Map<string, string>()
   let liveEnd: number | undefined
-  let centerTarget: number | undefined
   let first: number | undefined, last: number | undefined
   const duration = data.seconds * 1000
   // Right-side room kept after the chart steps, and the room left that triggers the next step.
-  const restRoom = 0.4, minRoom = 0.12, slideMs = 360
+  const restRoom = 0.4, minRoom = 0.18, slideMs = 520
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   let slide: { from: number; to: number; t0: number } | undefined
   let pressed = false, zoomed = false, pushedSpan = 0
@@ -242,7 +241,7 @@ export function canvas(
     span = Math.max(data.seconds * 3000, last - first)
     follow = last >= (data.bars.at(-1)?.t ?? 0)
     liveEnd = last
-    centerTarget = undefined
+    priceView = priceTarget = undefined
     slide = undefined
     reportOffscreen(first, last)
     publish(first, last)
@@ -399,6 +398,36 @@ export function canvas(
       } else pending = p
     }
   })
+  type PriceRange = {min: number; max: number}
+  let priceView: PriceRange | undefined
+  let priceTarget: PriceRange | undefined
+  let priceFrom: PriceRange | undefined
+  let priceStart = 0
+  function ease(progress: number) {
+    return progress * progress * (3 - 2 * progress)
+  }
+  // ECharts supplies the visible price extent, including overlays, after time-axis filtering.
+  function priceBound(extent: PriceRange, side: keyof PriceRange) {
+    if (!follow || !Number.isFinite(extent.min) || !Number.isFinite(extent.max)) return undefined
+    const range = Math.max(extent.max - extent.min, 8 * 10 ** -precision)
+    const target = priceTarget ?? priceView
+    const height = target ? target.max - target.min : 0
+    if (!target || (!pressed && (extent.min < target.min + height * 0.14 ||
+        extent.max > target.max - height * 0.14 || range < height * 0.37))) {
+      const middle = (extent.min + extent.max) / 2
+      const next = {min: middle - range * 0.84, max: middle + range * 0.84}
+      if (!priceView || reducedMotion.matches) {
+        priceView = next
+        priceTarget = undefined
+      } else {
+        priceFrom = priceView
+        priceTarget = next
+        priceStart = performance.now()
+        invalidate()
+      }
+    }
+    return priceView?.[side]
+  }
   function layout() {
     const panes = ['price']
     if (indicators.includes('Volume')) panes.push('volume')
@@ -441,6 +470,7 @@ export function canvas(
         gridIndex,
         position: 'right',
         scale: true,
+        ...(name === 'price' ? {min: (e: PriceRange) => priceBound(e, 'min'), max: (e: PriceRange) => priceBound(e, 'max')} : {}),
         splitNumber: gridIndex ? 2 : 5,
         ...(mobile ? {axisLine: {show: false}, axisTick: {show: false}} : {}),
         axisLabel: { color: ink, ...(mobile ? {inside: true, margin: 4, hideOverlap: true,
@@ -500,7 +530,7 @@ export function canvas(
   }
   function tick(now: number) {
     frame = 0
-    if (!mobile && now - lastFlush < 100) {
+    if (!mobile && !slide && !priceTarget && now - lastFlush < 100) {
       frame = requestAnimationFrame(tick)
       return
     }
@@ -515,8 +545,8 @@ export function canvas(
     const bar = data.bars.at(-1)!
     const previewEnd = previewExpiry ?? (previewDuration === undefined ? undefined : bar.t + previewDuration * 1000)
     const lead = Math.max(0, (previewEnd ?? bar.t) - bar.t)
-    if (follow && mobile) {
-      if (fitPreview) {
+    if (follow) {
+      if (mobile && fitPreview) {
         const base = previewBaseSpan ?? span
         const required = lead > base * (restRoom - minRoom)
           ? lead / (restRoom - minRoom) + duration
@@ -529,7 +559,7 @@ export function canvas(
         }
       }
       span = windowSpan()
-      const target = whole(bar.t + span * restRoom)
+      const target = mobile ? whole(bar.t + span * restRoom) : bar.t + span * restRoom
       liveEnd ??= target
       const rightmost = bar.t + Math.max(duration / 2, lead <= span * (restRoom - minRoom) ? lead : 0)
       if (!slide && !pressed && liveEnd - rightmost < span * minRoom)
@@ -537,19 +567,21 @@ export function canvas(
       if (slide) {
         const progress = reducedMotion.matches ? 1 : Math.min(1, (now - slide.t0) / slideMs)
         liveEnd = progress < 1
-          ? slide.from + (slide.to - slide.from) * (1 - (1 - progress) ** 3)
+          ? slide.from + (slide.to - slide.from) * ease(progress)
           : slide.to
         if (progress < 1) dirty = true
         else slide = undefined
       }
-    } else if (follow) {
-      liveEnd ??= bar.t + span * 0.44
-      if (bar.t >= liveEnd - span * 0.12) centerTarget = bar.t + span * 0.44
-      if (centerTarget !== undefined) {
-        liveEnd += (centerTarget - liveEnd) * 0.25
-        dirty = Math.abs(centerTarget - liveEnd) > span / 1000
-        if (!dirty) { liveEnd = centerTarget; centerTarget = undefined }
+    }
+    if (priceTarget && priceFrom) {
+      const progress = reducedMotion.matches ? 1 : Math.min(1, Math.max(0, (now - priceStart) / slideMs))
+      const t = ease(progress)
+      priceView = {
+        min: priceFrom.min + (priceTarget.min - priceFrom.min) * t,
+        max: priceFrom.max + (priceTarget.max - priceFrom.max) * t
       }
+      if (progress < 1) dirty = true
+      else priceTarget = undefined
     }
     fitPreview = false
     const end = follow ? liveEnd : last
@@ -578,7 +610,7 @@ export function canvas(
     const previewVisible = mobile && previewEnd !== undefined && previewEnd > bar.t
     const guideData = [[bar.t, bar.c, 0, Number(previewVisible), bar.l, bar.h]]
     if (previewVisible) guideData.push([previewEnd, bar.c, 1, 1])
-    const next = [start, end, signatures.join('#'), bar.t, previewVisible ? previewEnd : '', bar.c, host.clientWidth, host.clientHeight,
+    const next = [start, end, priceView?.min, priceView?.max, signatures.join('#'), bar.t, previewVisible ? previewEnd : '', bar.c, host.clientWidth, host.clientHeight,
       JSON.stringify(marks), alarms.join(), active.map((t) => t.id).join(), trends.length].join('|')
     pushedSpan = end! - start!
     if (!structural && next === viewSignature) return
@@ -768,7 +800,7 @@ export function canvas(
     },
     live() {
       const from = follow ? liveEnd : last
-      centerTarget = undefined
+      priceView = priceTarget = undefined
       follow = true
       if (mobile && from !== undefined) {
         span = windowSpan()

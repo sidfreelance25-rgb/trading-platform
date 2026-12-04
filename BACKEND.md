@@ -31,7 +31,7 @@ The paths below describe the checkout. The product API contract in the next sect
 
 `otc-v1` uses a per-symbol seed and UTC seconds to generate reproducible fixed-point quotes. The model combines slowly changing price anchors, alternating trend and range behavior, variation in volatility, and occasional bounded jumps with a decaying effect. Inputs are independent of customer accounts, stakes, and prediction direction. The generator is original and supplies synthetic prices for the development feed.
 
-The candle endpoints aggregate the same one-second quotes used for prediction entry and expiry. Supported intervals are 1, 5, 15, 30, 60, and 300 seconds. REST responses include the last quote's UTC-second sequence. WebSocket frames advance that sequence as quotes arrive, so the chart can reload history after a gap.
+The candle endpoints aggregate the same one-second quotes used for prediction entry and expiry. Supported intervals are 1, 5, 10, 15, 30, 60, 120, 180, 300, 600, 900, 1800, 3600, 14400, and 86400 seconds (5s to 1d). Intervals above 300 seconds are served only on the smooth stream (`rate=5`) and sample about 300 seconds per candle, so a daily chart costs the same to build as a five-minute one. REST responses include the last quote's UTC-second sequence. WebSocket frames advance that sequence as quotes arrive, so the chart can reload history after a gap.
 
 The OTC symbols have separate IDs. Their initial trading policies are inherited from their preceding symbols. Those preceding IDs remain readable for chart and prediction history, and open predictions settle against the original source. A future incompatible price model needs a distinct source identity or a stored version that the settlement engine can resolve.
 

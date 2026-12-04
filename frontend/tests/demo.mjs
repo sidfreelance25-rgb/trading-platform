@@ -89,14 +89,16 @@ try {
   assert.match(await page.locator('.balance').innerText(), /10,000\.00/)
   await page.getByRole('textbox', { name: 'Amount Virtual units', exact: true }).fill('25')
   const duration = page.getByLabel('Duration Seconds', { exact: true })
-  assert.equal(await duration.inputValue(), '5')
+  assert.equal(await duration.inputValue(), '60')
   const increase = page.getByRole('button', { name: 'Increase duration' })
   const decrease = page.getByRole('button', { name: 'Decrease duration' })
-  assert.equal(await decrease.isDisabled(), true)
-  for (const expected of ['6', '7', '8']) {
-    await increase.click()
-    assert.equal(await duration.inputValue(), expected)
+  assert.equal(await increase.isDisabled(), true)
+  for (let expected = 59; expected >= 7; expected--) {
+    await decrease.click()
+    assert.equal(await duration.inputValue(), String(expected))
   }
+  await increase.click()
+  assert.equal(await duration.inputValue(), '8')
   await decrease.click()
   assert.equal(await duration.inputValue(), '7')
   const [accepted] = await Promise.all([
@@ -422,6 +424,12 @@ try {
   await sheet.getByRole('button', { name: 'Close recent trades' }).click()
   assert.equal(await page.getByRole('button', { name: 'Candle interval' }).count(), 0)
   await page.getByRole('button', { name: 'Chart tools' }).click()
+  const candleOptions = page.getByRole('group', { name: 'Candle interval options' })
+  await candleOptions.waitFor()
+  assert.deepEqual(await candleOptions.getByRole('button').allInnerTexts(),
+    ['5s', '10s', '15s', '30s', '1m', '2m', '3m', '5m', '10m', '15m', '30m', '1h', '4h', '1d'])
+  assert.equal(await candleOptions.getByRole('button', { pressed: true }).innerText(), '1m')
+  assert.match(await page.locator('.expiry-trigger').innerText(), /01:00/)
   await page.getByRole('button', { name: 'Indicators', exact: true }).click()
   await page.getByRole('searchbox', { name: 'Search indicators' }).fill('SMA')
   await page.getByRole('button', { name: 'Close panel' }).click()
@@ -433,6 +441,16 @@ try {
   assert.equal(await page.locator('.ticket-estimate').getByText('Payout rate').count(), 0)
   await page.locator('.mobile-chart-header').getByRole('button', {name:'Wallet activity'}).waitFor()
   assert.equal(await page.locator('.mobile-chart-header').getByRole('link', {name:'Deposit'}).getAttribute('href'), '/wallet/deposit')
+  await page.getByRole('button', { name: 'Candle interval' }).click()
+  await page.getByRole('button', { name: '15s', exact: true }).click()
+  await page.locator('[data-connection="Live"]').waitFor()
+  for (const label of ['1h', '4h', '1d']) {
+    await page.getByRole('button', { name: 'Candle interval' }).click()
+    await page.getByRole('button', { name: label, exact: true }).click()
+    await page.locator('[data-connection="Live"]').waitFor()
+    await page.waitForFunction(() => document.querySelector('.chart-canvas').dataset.view)
+    assert.equal(await page.getByRole('button', { name: 'Candle interval' }).innerText(), label)
+  }
   await page.getByRole('button', { name: 'Candle interval' }).click()
   await page.getByRole('button', { name: '15s', exact: true }).click()
   const amount = page.locator('#amount')

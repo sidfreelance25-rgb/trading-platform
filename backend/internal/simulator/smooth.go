@@ -69,6 +69,11 @@ func (s *Service) smoothPrice(i instrument, seq int64) float64 {
 	s.marketCache.RUnlock()
 	return i.secondPath(sec)[seq%10]
 }
+
+// Long candles sample about 300 seconds each instead of every second, so a daily chart
+// costs the same to build as a five-minute one. Every supported interval is a multiple of it.
+func sampleStep(interval int64) int64 { return max(1, interval/300) }
+
 func (s *Service) smoothSocket(ctx context.Context, c *websocket.Conn, i instrument, interval, last, rate int64) error {
 	origin := s.now()
 	clock := time.Now()
@@ -79,7 +84,7 @@ func (s *Service) smoothSocket(ctx context.Context, c *websocket.Conn, i instrum
 		seq = last + 1
 	}
 	var bar smoothBar
-	for n := seq / (interval * rate) * interval * rate; n < seq; n++ {
+	for n := seq / (interval * rate) * interval * rate; n < seq; n += sampleStep(interval) * rate {
 		bar.add(n*stride, interval, s.smoothPrice(i, n*stride))
 	}
 	for ctx.Err() == nil {
@@ -117,12 +122,17 @@ func (s *Service) smoothHistory(w http.ResponseWriter, r *http.Request, i instru
 		seq = (end+1)*rate - 1
 	}
 	first := seq/rate/interval*interval - 119*interval
-	blocks, err := s.marketMinutes(r.Context(), i, first-first%60, seq/rate/60*60)
-	if err != nil {
-		return err
+	last := seq / rate
+	step := sampleStep(interval)
+	blocks := map[int64]tickMinute{}
+	if step == 1 {
+		var err error
+		if blocks, err = s.marketMinutes(r.Context(), i, first-first%60, last/60*60); err != nil {
+			return err
+		}
 	}
 	bars := make([]smoothBar, 120)
-	for sec := first; sec <= seq/rate; sec++ {
+	add := func(sec int64) {
 		var path [10]float64
 		if m, ok := blocks[sec-sec%60]; ok {
 			copy(path[:], m.fine[(sec%60)*10:])
@@ -135,6 +145,12 @@ func (s *Service) smoothHistory(w http.ResponseWriter, r *http.Request, i instru
 				bars[(sec-first)/interval].add(n, interval, p)
 			}
 		}
+	}
+	for sec := first; sec <= last; sec += step {
+		add(sec)
+	}
+	if (last-first)%step != 0 {
+		add(last)
 	}
 	writeJSON(w, 200, map[string]any{"candles": bars, "sequence": seq})
 	return nil

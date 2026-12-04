@@ -73,6 +73,13 @@
 .ec-popup button[aria-pressed=true], .ec-analysis button[aria-pressed=true] {
   background: color-mix(in srgb, var(--plot-ink) 18%, transparent);
 }
+.ec-popup[data-grid=true] {
+  width: min(288px, calc(100cqw - 60px)); display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+}
+.ec-popup[data-grid=true] strong { grid-column: 1 / -1; }
+.ec-popup[data-grid=true] button { justify-content: center; text-align: center; font-size: 15px; min-height: 42px; }
+.ec-popup[data-grid=true] button svg { display: none; }
+.ec-popup[data-grid=true] button[aria-pressed=true] { color: var(--plot-up); font-weight: 700; }
 .ec-panel {
   container-type: inline-size;
   grid-template-columns: auto minmax(0, 1fr);

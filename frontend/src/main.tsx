@@ -89,7 +89,7 @@ function App() {
     return ()=>document.removeEventListener('keydown',escape)
   },[drawer])
   function accountPage(section:'wallet'|'security') {setDrawer(null);setTab(section)}
-  const [duration, setDuration] = useState(minDuration)
+  const [duration, setDuration] = useState(60)
   const [expiryMode, setExpiryMode] = useState<'Timer' | 'Time'>('Timer')
   const [expiry,setExpiry] = useState<number|null>(null)
   const [stake, setStake] = useState('25')

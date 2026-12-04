@@ -32,6 +32,9 @@ type Props = {
   light?: boolean
   feedUrl?: string
 }
+export const intervals = [5, 10, 15, 30, 60, 120, 180, 300, 600, 900, 1800, 3600, 14400, 86400]
+export const intervalLabel = (seconds: number) =>
+  seconds < 60 ? seconds + 's' : seconds < 3600 ? seconds / 60 + 'm' : seconds < 86400 ? seconds / 3600 + 'h' : seconds / 86400 + 'd'
 function fromServer(c: Candle, v: number): Bar {
   return { t: c.time * 1000, o: c.open / 1e5, c: c.close / 1e5, l: c.low / 1e5, h: c.high / 1e5, v }
 }
@@ -96,7 +99,7 @@ export function MarketChart({
   }, [menu, side, overlay])
   const host = useRef<HTMLDivElement>(null)
   const engine = useRef<ReturnType<typeof canvas> | null>(null)
-  const [interval, setInterval] = useState(5),
+  const [interval, setInterval] = useState(60),
     [style, setStyle] = useState<Style>('Candlestick')
   const [indicators, setIndicators] = useState<Indicator[]>([]),
     [tool, setTool] = useState('pan')
@@ -235,6 +238,7 @@ export function MarketChart({
       // Every timeframe samples the same path, including when a demo trade is open.
       const quoteAt = (n: number) =>
         1.09 + 0.002 * Math.sin(n / 370) + 0.0007 * Math.sin(n / 83) + 0.00015 * Math.cos(n / 17)
+      const sample = Math.max(1, Math.floor(step / 300))
       for (let first = Math.floor(now / step) * step - 299 * step; first <= now; first += step) {
         const end = Math.min(first + step - 1, now)
         const bar = {
@@ -245,11 +249,13 @@ export function MarketChart({
           c: quoteAt(end),
           v: end - first + 1
         }
-        for (let n = first; n <= end; n++) {
+        for (let n = first; n <= end; n += sample) {
           const p = quoteAt(n)
           bar.h = Math.max(bar.h, p)
           bar.l = Math.min(bar.l, p)
         }
+        bar.h = Math.max(bar.h, bar.o, bar.c)
+        bar.l = Math.min(bar.l, bar.o, bar.c)
         data.put(bar)
       }
       seq = now
@@ -331,25 +337,30 @@ export function MarketChart({
         <div ref={toolbar} className="ec-controls" role="group" aria-label="Chart controls">
           {mobileHistory && <>
             <button className="ec-control" ref={toggle} aria-label="Chart tools" aria-expanded={overlay==='tools'}
-              onClick={()=>{setMenu(null);setOverlay(overlay==='tools' ? null : 'tools')}}><Ellipsis size={20}/></button>
+              onClick={()=>{
+                const open = overlay!=='tools'
+                setOverlay(open ? 'tools' : null)
+                setMenu(open ? 'Candle interval' : null)
+                setSearch('')
+              }}><Ellipsis size={20}/></button>
             {overlay!=='tools' && <button className="ec-control" ref={historyToggle} aria-label="Recent trades" aria-expanded={overlay==='history'}
               onClick={()=>setOverlay(overlay==='history' ? null : 'history')}><BriefcaseBusiness size={18}/></button>}
           </>}
           {(!mobileHistory || overlay==='tools') && (['Candle interval','Chart style','Indicators','Drawing tools'] as const).map((name,n)=>
             <button key={name} className="ec-control" title={name} aria-label={name} aria-expanded={menu===name}
               onClick={()=>toggleMenu(name)}>{[
-                interval<60?interval+'s':interval/60+'m', <ChartCandlestick size={17}/>, <Activity size={17}/>, <Pencil size={16}/>
+                intervalLabel(interval), <ChartCandlestick size={17}/>, <Activity size={17}/>, <Pencil size={16}/>
               ][n]}</button>)}
           {mobileHistory && side && overlay==='tools' && <div className="ec-tool-options">{analysisContent}</div>}
-          {menu && !side && <div className="ec-popup" role="group" aria-label={menu+' options'}>
+          {menu && !side && <div className="ec-popup" data-grid={menu==='Candle interval'} role="group" aria-label={menu+' options'}>
             <strong>{menu==='Chart style'?'Chart type':menu}</strong>
-            {(menu==='Candle interval'?[5,15,30,60,300]:['Line','Area','Candlestick'] as Style[]).map(value=>{
+            {(menu==='Candle interval'?intervals:['Line','Area','Candlestick'] as Style[]).map(value=>{
               const selected=value===interval || value===style
               return <button key={value} aria-pressed={selected} onClick={()=>{
                 if(typeof value==='number')setInterval(value);else setStyle(value)
                 toolbar.current?.querySelector<HTMLButtonElement>('[aria-expanded="true"]')?.focus()
                 setMenu(null)
-              }}>{typeof value==='number'?(value<60?value+'s':value/60+'m'):value}{selected&&<Check size={16}/>}</button>
+              }}>{typeof value==='number'?intervalLabel(value):value}{selected&&<Check size={16}/>}</button>
             })}
           </div>}
         </div>

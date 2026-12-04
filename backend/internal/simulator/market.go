@@ -153,8 +153,11 @@ func marketInterval(r *http.Request) (int64, error) {
 		return 5, nil
 	}
 	switch value {
-	case "1", "5", "15", "30", "60", "300":
+	case "1", "5", "10", "15", "30", "60", "120", "180", "300", "600", "900", "1800", "3600", "14400", "86400":
 		interval, _ := strconv.ParseInt(value, 10, 64)
+		if interval > 300 && streamRate(r) == 0 {
+			return 0, problem(400, "Candle intervals above five minutes need the smooth stream.")
+		}
 		return interval, nil
 	default:
 		return 0, problem(400, "Unsupported candle interval.")

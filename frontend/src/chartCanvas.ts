@@ -44,13 +44,18 @@ export function canvas(
   const viewport = window.matchMedia('(max-width: 700px)')
   let mobile = viewport.matches
   let plotLeft = mobile ? -4 : 12, plotRight = mobile ? 0 : 66
-  const localTime = new Intl.DateTimeFormat(undefined, {
-    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
-  })
+  const localTime = new Intl.DateTimeFormat(undefined, data.seconds >= 86400
+    ? { day: 'numeric', month: 'short' }
+    : data.seconds >= 3600
+      ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
+      : data.seconds >= 60
+        ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
+        : { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
   let previewDuration: number | undefined
   let previewExpiry: number | undefined
   let fitPreview = false
   let previewBaseSpan: number | undefined
+  let lastTickTime: number | undefined
   const priceGuide = document.createElement('div')
   const priceTag = document.createElement('span')
   priceGuide.className = 'live-price-guide'
@@ -64,7 +69,7 @@ export function canvas(
   priceGuide.style.right = plotRight + 'px'
   chart.on('rendered', () => {
     const bar = data.bars.at(-1)
-    if (!bar) return
+    if (!bar || chart.isDisposed() || !chart.getOption()) return
     const y = chart.convertToPixel({ yAxisIndex: 0 }, bar.c) as number
     const hidden = !Number.isFinite(y) || !chart.containPixel({ gridIndex: 0 }, [Math.max(1, plotLeft + 1), y])
     if (priceGuide.hidden !== hidden) priceGuide.hidden = hidden

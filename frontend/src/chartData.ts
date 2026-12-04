@@ -68,12 +68,16 @@ export class ChartData {
       Object.values(this.columns).forEach((column) => column.shift())
     }
   }
+  candleStart(timestamp: number) {
+    const interval = this.seconds * 1000
+    return Math.floor(timestamp / interval) * interval
+  }
   tick({ ts, price, candle }: Tick) {
     if (candle) {
       this.put(candle)
       return
     }
-    const t = Math.floor(ts / (this.seconds * 1000)) * this.seconds * 1000
+    const t = this.candleStart(ts)
     const last = this.bars.at(-1)
     this.put(
       last?.t === t

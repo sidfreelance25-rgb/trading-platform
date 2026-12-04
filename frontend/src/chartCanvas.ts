@@ -1,4 +1,4 @@
-import { init, use } from 'echarts/core'
+import { graphic, init, use } from 'echarts/core'
 import { CandlestickChart, LineChart, BarChart, CustomChart } from 'echarts/charts'
 import {
   GridComponent,
@@ -70,13 +70,17 @@ export function canvas(
   priceGuide.style.right = plotRight + 'px'
   // Only the forming candle needs animation. Keep confirmed OHLC in ChartData
   // and project a small overlay without rebuilding the historical series per frame.
-  const wick = document.createElement('div')
-  const body = document.createElement('div')
-  wick.className = 'live-candle-wick'
-  body.className = 'live-candle-body'
-  wick.hidden = body.hidden = true
-  host.insertBefore(wick, priceGuide)
-  host.insertBefore(body, priceGuide)
+  const wick = new graphic.Rect({ silent: true, ignore: true, zlevel: 1 })
+  const body = new graphic.Rect({ silent: true, ignore: true, zlevel: 1, z: 1 })
+  chart.getZr().add(wick)
+  chart.getZr().add(body)
+  function paintRect(rect: typeof body, x: number, y: number, width: number, height: number, fill: string) {
+    const shape = rect.shape
+    if (rect.ignore || shape.x !== x || shape.y !== y || shape.width !== width ||
+        shape.height !== height || rect.style.fill !== fill) {
+      rect.attr({ ignore: false, shape: { x, y, width, height }, style: { fill } })
+    }
+  }
   let glide: { from:number; to:number; start:number } | undefined
   let displayed: number | undefined
   let liveBarTime: number | undefined
@@ -104,20 +108,18 @@ export function canvas(
     displayed = close
     const [x, y] = chart.convertToPixel({gridIndex: 0}, [bar.t, close]) as Point
     const showCandle = overlay && chart.containPixel({gridIndex: 0}, [x, y])
-    wick.hidden = body.hidden = !showCandle
     if (showCandle) {
       const axis = {yAxisIndex: 0}
       const open = chart.convertToPixel(axis, bar.o) as number
       const high = chart.convertToPixel(axis, bar.h) as number
       const low = chart.convertToPixel(axis, bar.l) as number
       const color = close >= bar.o ? up : down
-      wick.style.backgroundColor = body.style.backgroundColor = color
-      wick.style.left = body.style.left = x + 'px'
-      wick.style.top = high + 'px'
-      wick.style.height = Math.max(1, low - high) + 'px'
-      body.style.top = Math.min(open, y) + 'px'
-      body.style.height = Math.max(1, Math.abs(open - y)) + 'px'
-      body.style.width = candleWidth() + 'px'
+      const width = candleWidth()
+      paintRect(wick, x - 0.5, high, 1, Math.max(1, low - high), color)
+      paintRect(body, x - width / 2, Math.min(open, y), width, Math.max(1, Math.abs(open - y)), color)
+    } else if (!body.ignore) {
+      wick.attr({ ignore: true })
+      body.attr({ ignore: true })
     }
     const hidden = !Number.isFinite(y) || !chart.containPixel({ gridIndex: 0 }, [Math.max(1, plotLeft + 1), y])
     if (priceGuide.hidden !== hidden) priceGuide.hidden = hidden
@@ -626,7 +628,7 @@ export function canvas(
         series: [...series, {
           id: 'trade-segments',
           ...(structural ? {
-            type: 'custom', z: 4, silent: true, clip: true, tooltip: { show: false },
+            type: 'custom', zlevel: 2, z: 4, silent: true, clip: true, tooltip: { show: false },
             encode: { x: [0, 1], y: 2 },
             renderItem: (_params: unknown, api: {value: (dimension: number) => number; coord: (point: number[]) => number[]}) => {
               const price = api.value(2)
@@ -645,8 +647,8 @@ export function canvas(
               }
             }
           } : {}),
-          data: mobile ? active.map(t => [t.entryAt ? Date.parse(t.entryAt) : t.entrySecond * 1000,
-            Date.parse(t.expiresAt), t.entry / 100000, Number(t.direction === 'UP')]) : []
+          data: mobile ? active.map(t => [data.candleStart(t.entryAt ? Date.parse(t.entryAt) : t.entrySecond * 1000),
+            data.candleStart(Date.parse(t.expiresAt)), t.entry / 100000, Number(t.direction === 'UP')]) : []
         }, {
           id: 'candle-guide',
           ...(structural ? {
@@ -815,8 +817,6 @@ export function canvas(
       resultCard?.remove()
       window.clearInterval(countdown)
       resetMotion()
-      wick.remove()
-      body.remove()
       gestures.abort()
       cancelAnimationFrame(pinchFrame)
       cancelAnimationFrame(frame)

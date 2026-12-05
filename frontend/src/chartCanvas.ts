@@ -458,7 +458,7 @@ export function canvas(
       grid: grids,
       xAxis: panes.map((_, gridIndex) => ({
         type: 'time',
-        ...(mobile ? {axisLine: {show: false}, axisTick: {show: false}, splitNumber: Math.max(2, Math.floor(host.clientWidth / 145))} : {}),
+        ...(mobile ? {axisLine: {show: false}, axisTick: {show: false}, splitNumber: Math.max(2, Math.round(host.clientWidth / 125))} : {}),
         // Top-facing ticks extend the native time grid at the same timestamps.
         ...(mobile && gridIndex === 0 ? {
           position: 'top',

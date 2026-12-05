@@ -4,7 +4,7 @@ import '@fontsource/roboto/latin-300.css'
 import '@fontsource/roboto/latin-400.css'
 import '@fontsource/roboto/latin-500.css'
 import '@fontsource/roboto/latin-700.css'
-import { Activity, ArrowDownRight, ArrowUpRight, CircleHelp, ChartCandlestick, Info, ChevronDown, LayoutGrid, ArrowUpDown, Flame, ShoppingBag, X, ChevronLeft, UserRound, Wallet } from 'lucide-react'
+import { Activity, ArrowDownRight, ArrowUpRight, CircleHelp, ChartCandlestick, ChevronDown, LayoutGrid, ArrowUpDown, Flame, ShoppingBag, X, ChevronLeft, UserRound, Wallet } from 'lucide-react'
 import { AdminPage } from './AdminPage'
 import { FundingPage } from './FundingPage'
 import { AccountSessions } from './Operations'
@@ -319,7 +319,6 @@ function App() {
       pending.current = undefined
       setPredictions(previous => previous.some(item => item.id === created.id && item.outcome !== 'OPEN')
         ? previous : [created, ...previous.filter(item => item.id !== created.id)])
-      setMessage({ text: `Prediction #${created.id} accepted at ${price(created.entry, created.instrument)}.` })
       setTab('trade')
     } catch (error) {
       if (error instanceof APIError && error.status < 500) pending.current = undefined
@@ -498,7 +497,6 @@ function App() {
               <button type="button" aria-label={`Choose pair, ${market.name}`} onClick={()=>showMobile('Market')}>
                 <span>{market.name}</span><strong>{market.payoutBps / 100}%</strong><ChevronDown size={13}/>
               </button>
-              <button type="button" aria-label="Pair information" onClick={()=>setTab('info')}><Info size={15}/></button>
             </div>}
             <div className="trade-directions">
               <button className="direction up" disabled={!canSubmit} onClick={() => void place('UP')}><ArrowUpRight size={20} /> {desktop ? 'Order: Up' : 'Up'}</button>

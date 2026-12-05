@@ -1,3 +1,5 @@
+import { specs, defaults, type Preferences } from './indicators'
+import { StudySettings } from './StudySettings'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, X, ChartCandlestick, Activity, Pencil, Ellipsis, BriefcaseBusiness, ChevronsRight } from 'lucide-react'
@@ -12,7 +14,7 @@ import {
 } from './api'
 import { MarketPicker } from './MarketPicker'
 import { canvas } from './chartCanvas'
-import { ticksPerSecond, tickMs, ChartData, overlays, type Bar, type Tick, type Indicator, type Style } from './chartData'
+import { ticksPerSecond, tickMs, ChartData, type Bar, type Tick, type Style } from './chartData'
 import './chart.css'
 
 type Props = {
@@ -103,7 +105,10 @@ export function MarketChart({
   const engine = useRef<ReturnType<typeof canvas> | null>(null)
   const [interval, setInterval] = useState(60),
     [style, setStyle] = useState<Style>('Candlestick')
-  const [indicators, setIndicators] = useState<Indicator[]>([]),
+  const [preferences,setPreferences] = useState<Preferences>({})
+  const [editing,setEditing] = useState('')
+  const edited = specs.find(s=>s.name===editing)
+  const [indicators, setIndicators] = useState<string[]>([]),
     [tool, setTool] = useState('pan')
   const [status, setStatus] = useState('Connecting')
   const [back, setBack] = useState(false),
@@ -148,7 +153,6 @@ export function MarketChart({
         const h = await api<History>(url.replace('?', '?before=' + before + '&'), { signal: abort.signal })
         const retained = data.bars.slice()
         data.bars = []
-        data.stats = []
         data.columns = {}
         h.candles.forEach((c) => data.put(fromServer(c, interval * ticksPerSecond)))
         retained.forEach((b) => data.put(b))
@@ -281,8 +285,8 @@ export function MarketChart({
     }
   }, [instrument.id, interval, onClock, onQuote, onStatus, demo, light, feedUrl, accountId, accountType])
   useEffect(
-    () => engine.current?.settings(style, indicators),
-    [style, indicators, interval, instrument.id, light]
+    () => engine.current?.settings(style, indicators, preferences),
+    [style, indicators, preferences, interval, instrument.id, light]
   )
   useEffect(() => engine.current?.preview(previewDuration, previewExpiry),
     [previewDuration, previewExpiry, interval, instrument.id, light])
@@ -299,11 +303,19 @@ export function MarketChart({
       <aside className="ec-analysis" aria-label={panelTitle}>
         {!analysis && <div className="ec-analysis-head"><strong>{panelTitle}</strong><button aria-label="Close panel" onClick={() => setMenu(null)}><X size={18}/></button></div>}
         {panelTitle === 'Indicators' ? <>
-          <input type="search" aria-label="Search indicators" placeholder="Search indicators" value={search} onChange={e=>setSearch(e.target.value)}/>
-          {overlays.filter(i=>i.toLowerCase().includes(search.trim().toLowerCase())).map(i=><label key={i}>
-            <input type="checkbox" checked={indicators.includes(i)} onChange={()=>setIndicators(prev=>prev.includes(i)?prev.filter(x=>x!==i):[...prev,i])}/>{i}
-          </label>)}
-          {!overlays.some(i=>i.toLowerCase().includes(search.trim().toLowerCase())) && <p>No matching indicators</p>}
+          {edited ? <StudySettings key={edited.id} spec={edited} settings={preferences[edited.name] ?? defaults(edited)}
+            close={()=>setEditing('')} save={settings=>{
+              setPreferences(old=>({...old,[edited.name]:settings}))
+              setIndicators(old=>old.includes(edited.name)?old:[...old,edited.name])
+              setEditing('')
+            }}/> : <>
+            <input type="search" aria-label="Search indicators" placeholder="Search indicators" value={search} onChange={e=>setSearch(e.target.value)}/>
+            {['Volume',...specs.map(s=>s.name)].filter(name=>name.toLowerCase().includes(search.trim().toLowerCase())).map(name=>
+              <div className="study-choice" key={name}><label>
+                <input type="checkbox" checked={indicators.includes(name)} onChange={()=>setIndicators(prev=>prev.includes(name)?prev.filter(x=>x!==name):[...prev,name])}/>{name}
+              </label>{name!=='Volume' && <button aria-label={'Settings for '+name} onClick={()=>setEditing(name)}>Settings</button>}</div>)}
+            {!['Volume',...specs.map(s=>s.name)].some(name=>name.toLowerCase().includes(search.trim().toLowerCase())) && <p>No matching indicators</p>}
+          </>}
         </> : <>
           {Object.entries({pan:'Pan',trend:'Draw trend line · two taps',alarm:'Add price alarm'}).map(([id,label])=>
             <button key={id} aria-pressed={tool===id} onClick={()=>{setTool(id);setMenu(null)}}>{label}{tool===id && <Check size={16}/>}</button>)}

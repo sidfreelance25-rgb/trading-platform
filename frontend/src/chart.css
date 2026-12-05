@@ -228,3 +228,9 @@
   .mobile-trade-result[data-outcome=WIN] strong { color: var(--plot-up); }
   .mobile-trade-result[data-outcome=LOSS] strong { color: var(--plot-down); }
 }
+.ec-analysis .study-choice, .study-settings label { display:flex; justify-content:space-between; align-items:center; gap:6px; }
+.ec-analysis .study-choice label { flex:1; }
+.ec-analysis .study-choice button { width:auto; font-size:12px; }
+.study-settings { display:grid; gap:8px; }
+.study-settings fieldset { min-width:0; border:1px solid var(--line); }
+.study-settings input,.study-settings select { max-width:48%; }

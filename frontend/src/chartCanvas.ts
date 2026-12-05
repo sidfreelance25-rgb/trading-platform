@@ -1,5 +1,6 @@
+import { specs, defaults, study, type Preferences } from './indicators'
 import { graphic, init, use } from 'echarts/core'
-import { CandlestickChart, LineChart, BarChart, CustomChart } from 'echarts/charts'
+import { CandlestickChart, LineChart, BarChart, CustomChart, ScatterChart } from 'echarts/charts'
 import {
   GridComponent,
   DataZoomComponent,
@@ -10,13 +11,14 @@ import {
   GraphicComponent
 } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
-import { tickMs, ChartData, type Indicator, type Point, type Style } from './chartData'
+import { tickMs, ChartData, type Point, type Style } from './chartData'
 import type { Prediction } from './api'
 use([
   CandlestickChart,
   LineChart,
   BarChart,
   CustomChart,
+  ScatterChart,
   GridComponent,
   DataZoomComponent,
   TooltipComponent,
@@ -142,7 +144,7 @@ export function canvas(
   }
   chart.on('rendered', () => paintLive(performance.now()))
   let style: Style = 'Candlestick',
-    indicators: Indicator[] = [],
+    indicators: string[] = [],
     structural = true,
     dirty = true
   let trades: Prediction[] = [],
@@ -429,12 +431,17 @@ export function canvas(
     }
     return priceView?.[side]
   }
+  let preferences: Preferences = {}
+  let cloud: number[][] = []
+  let studyRevision = -1
+  let studyColumns: Record<string,number[][]> = {}
   function layout() {
     const panes = ['price']
     if (indicators.includes('Volume')) panes.push('volume')
-    panes.push(...indicators.filter((x) => x === 'RSI' || x === 'MACD'))
+    const enabled = specs.filter(s=>indicators.includes(s.name))
+    panes.push(...enabled.filter(s=>s.group==='Oscillators').map(s=>s.name))
     const available = 91,
-      small = panes.length === 2 ? 17 : 13
+      small = panes.length === 2 ? 17 : Math.min(13,55/Math.max(1,panes.length-1))
     let top = 3
     const grids = panes.map((_, n) => {
       const height = n ? small : available - small * (panes.length - 1)
@@ -444,11 +451,7 @@ export function canvas(
     })
     keys = [style === 'Candlestick' ? 'candle' : 'close']
     if (indicators.includes('Volume')) keys.push('volume')
-    if (indicators.includes('SMA')) keys.push('sma')
-    if (indicators.includes('EMA')) keys.push('ema')
-    if (indicators.includes('Bollinger')) keys.push('upper', 'lower')
-    if (indicators.includes('RSI')) keys.push('rsi')
-    if (indicators.includes('MACD')) keys.push('macd', 'signal')
+    for (const s of enabled) keys.push(...s.lines.map(l=>s.id+'.'+l.k))
     return {
       animation: false,
       useUTC: !mobile,
@@ -498,22 +501,24 @@ export function canvas(
         filterMode: 'weakFilter'
       }],
       series: keys.map((key) => {
-        const panel =
-          key === 'volume'
-            ? 1
-            : key === 'rsi'
-              ? panes.indexOf('RSI')
-              : ['macd', 'signal'].includes(key)
-                ? panes.indexOf('MACD')
-                : 0
+        const [id,lineKey]=key.split('.')
+        const spec=enabled.find(s=>s.id===id)
+        const settings=spec && (preferences[spec.name] ?? defaults(spec))
+        const line=settings?.lines[lineKey]
+        const panel=key==='volume'?1:spec?.group==='Oscillators'?panes.indexOf(spec.name):0
+        const histogram=id==='macd' && lineKey.startsWith('hist')
+        const levels=spec?.lines[0].k===lineKey && settings ? ['ob','os','up','lo','level'].filter(k=>k in settings.fields) : []
         return {
           id: key === 'close' ? style : key,
           name: key,
-          type: key === 'candle' ? 'candlestick' : key === 'volume' ? 'bar' : 'line',
+          type: key === 'candle' ? 'candlestick' : key === 'volume' || histogram ? 'bar' : id==='sar' ? 'scatter' : 'line',
           xAxisIndex: panel,
           yAxisIndex: panel,
           encode: { x: 0, y: key === 'candle' ? [1, 2, 3, 4] : 1 },
           showSymbol: false,
+          symbolSize: line ? line.w+2 : undefined,
+          ...(histogram ? {barGap:'-100%',barMaxWidth:line?.w} : {}),
+          ...(levels.length ? {markLine:{silent:true,symbol:'none',data:levels.map(k=>({yAxis:settings!.fields[k]}))}} : {}),
           sampling: 'lttb',
           animation: key === 'candle' && !mobile && !reducedMotion.matches,
           animationDuration: 0,
@@ -522,13 +527,13 @@ export function canvas(
           large: key === 'candle',
           largeThreshold: 1600,
           areaStyle: key === 'close' && style === 'Area' ? { opacity: 0.22 } : undefined,
-          lineStyle: { width: 1.5 },
+          lineStyle: { width: line?.w ?? 1.5, color:line?.color },
           itemStyle:
             key === 'candle'
               ? { color: up, color0: down, borderColor: up, borderColor0: down }
               : key === 'volume'
                 ? { color: (p: { value: number[] }) => (p.value[2] > 0 ? up : down) }
-                : undefined
+                : line ? {color:line.color} : undefined
         }
       })
     }
@@ -615,8 +620,18 @@ export function canvas(
           (pnl / 100).toFixed(2)
       }
     })
+    if (studyRevision !== data.revision) {
+      studyColumns = {}
+      for (const spec of specs) if (indicators.includes(spec.name)) {
+        Object.assign(studyColumns,study(spec,preferences[spec.name] ?? defaults(spec),data.bars,duration))
+      }
+      const a = studyColumns['ichimoku.spanA'] ?? []
+      const b = studyColumns['ichimoku.spanB'] ?? []
+      cloud = a.slice(1).map(([time,value],i)=>[a[i][0],a[i][1],b[i][1],time,value,b[i+1][1]])
+      studyRevision = data.revision
+    }
     const signatures = keys.map((key) => {
-      const values = data.columns[key] ?? []
+      const values = studyColumns[key] ?? data.columns[key] ?? []
       return values.length + '|' + values[0]?.[0] + '|' + values.at(-1)?.join(',')
     })
     const previewVisible = mobile && previewEnd !== undefined && previewEnd > bar.t
@@ -629,7 +644,7 @@ export function canvas(
     const hold = !config && !slide && (pressed || performance.now() - touched < 200)
     viewSignature = hold ? '' : next
     const series = keys.flatMap((key, n) => {
-      const values = data.columns[key] ?? []
+      const values = studyColumns[key] ?? data.columns[key] ?? []
       const signature = signatures[n]
       if (n && !structural && drawn.get(key) === signature) return []
       drawn.set(key, signature)
@@ -670,6 +685,15 @@ export function canvas(
       {
         ...config,
         series: [...series, {
+          id: 'ichimoku-cloud', type: 'custom', silent: true, clip: true, z: 1,
+          tooltip: {show:false}, encode: {x:[0,3], y:[1,2,4,5]}, data: cloud,
+          renderItem: (_:unknown, api:{value:(k:number)=>number;coord:(v:number[])=>number[]})=>{
+            const point=(x:number,y:number)=>api.coord([api.value(x),api.value(y)])
+            const line=api.value(4)>=api.value(5)?'spanA':'spanB'
+            const fill=preferences['Ichimoku Cloud']?.lines[line].color ?? (line==='spanA'?'#33cc00':'#e09600')
+            return {type:'polygon',shape:{points:[point(0,1),point(3,4),point(3,5),point(0,2)]},style:{fill,opacity:0.16}}
+          }
+        }, {
           id: 'trade-segments',
           ...(structural ? {
             type: 'custom', zlevel: 2, z: 4, silent: true, clip: true, tooltip: { show: false },
@@ -791,9 +815,11 @@ export function canvas(
       previous = price
       invalidate()
     },
-    settings(s: Style, i: Indicator[]) {
+    settings(s: Style, i: string[], next:Preferences = {}) {
       if (s !== style) resetMotion()
       style = s
+      studyRevision = -1
+      preferences = next
       indicators = i
       structural = true
       invalidate()
